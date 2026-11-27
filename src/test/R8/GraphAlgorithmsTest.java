@@ -198,8 +198,7 @@ public class GraphAlgorithmsTest {
         check("Artefacto já recolhido (33) deixa de ser recomendado",
                 afterCollected.isPresent() && !afterCollected.get().vertices().contains("33") && near(afterCollected.get().cost(), 10));
 
-        check("Robô 13 com bateria 20 consegue chegar ao artefacto", g.recommendOptimalRoute("13", 85, 10).isPresent()
-                || g.recommendOptimalRoute("13", 80, 10).isPresent());
+        check("Robô 13 (bateria 20) consegue chegar ao artefacto 33", g.recommendOptimalRoute("13", 80, 10).isPresent());
         db.editEntity(13, Robot.class, r -> r.setBatteryLevel(3));
         check("Robô 13 com bateria 3 não tem energia para nenhum artefacto", g.recommendOptimalRoute("13", 80, 10).isEmpty());
     }

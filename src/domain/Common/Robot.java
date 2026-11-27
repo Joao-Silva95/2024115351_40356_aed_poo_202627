@@ -1,6 +1,5 @@
 package domain.Common;
 
-import java.util.Vector;
 import java.time.LocalDate;
 
 /**
@@ -81,12 +80,6 @@ public abstract class Robot extends Entity {
     public void setOperationalState(String operationalState) {
         this.operationalState = operationalState;
     }
-
-    /**
-     *
-     * @element-type Artifact
-     */
-    public Vector carries;
 
     @Override
     public String toString() {

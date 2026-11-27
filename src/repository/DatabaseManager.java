@@ -14,6 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardOpenOption;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -431,5 +432,89 @@ public class DatabaseManager implements EntityHashManagement, EntityBSTManagemen
             }
         }
         return matches;
+    }
+    // =========================================================
+    // PESQUISAS COMBINADAS (R3): null = sem filtro
+    // =========================================================
+
+    /**
+     * Devolve as entidades de uma BST cuja chave está em [min, max]; null = sem limite.
+     */
+    private <T> List<T> fromIndex(RedBlackBST<Double, List<T>> bst, Double min, Double max) {
+        double lo = (min == null) ? Double.NEGATIVE_INFINITY : min;
+        double hi = (max == null) ? Double.POSITIVE_INFINITY : max;
+        List<T> result = new ArrayList<>();
+        for (Double key : bst.keys(lo, hi)) result.addAll(bst.get(key));
+        return result;
+    }
+
+    /** @return true se d está em [from, to]; null = sem limite. Datas nulas só passam sem filtro. */
+    private static boolean inDateRange(LocalDate d, LocalDate from, LocalDate to) {
+        if (from == null && to == null) return true;
+        if (d == null) return false;
+        return (from == null || !d.isBefore(from)) && (to == null || !d.isAfter(to));
+    }
+
+    @Override
+    public List<Robot> searchRobots(Class<? extends Robot> type, Double minBattery, Double maxBattery,
+                                    LocalDate fromVersion, LocalDate toVersion, String state) {
+        // BST da bateria se houver limite de bateria, senão a ST
+        List<Robot> base = (minBattery != null || maxBattery != null)
+                ? fromIndex(robotBatteryIndex, minBattery, maxBattery)
+                : listRobots();
+
+        List<Robot> result = new ArrayList<>();
+        for (Robot r : base) {
+            if (type != null && !type.isInstance(r)) continue;
+            if (!inDateRange(r.getSystemVersionDate(), fromVersion, toVersion)) continue;
+            if (state != null && !state.equalsIgnoreCase(r.getOperationalState())) continue;
+            result.add(r);
+        }
+        return result;
+    }
+
+    @Override
+    public List<Artifact> searchArtifacts(Class<? extends Artifact> type, Double minWeight, Double maxWeight,
+                                          Integer minDanger, Integer maxDanger, Integer minScience,
+                                          String descSubstring) {
+        // BST do valor científico se houver mínimo, senão a ST
+        List<Artifact> base = (minScience != null)
+                ? fromIndex(artifactValueIndex, minScience.doubleValue(), null)
+                : listArtifacts();
+
+        String q = (descSubstring == null || descSubstring.isBlank()) ? null : descSubstring.toLowerCase();
+        List<Artifact> result = new ArrayList<>();
+        for (Artifact a : base) {
+            if (type != null && !type.isInstance(a)) continue;
+            if (minWeight != null && a.getWeight() < minWeight) continue;
+            if (maxWeight != null && a.getWeight() > maxWeight) continue;
+            if (minDanger != null && a.getDangerLevel() < minDanger) continue;
+            if (maxDanger != null && a.getDangerLevel() > maxDanger) continue;
+            if (q != null && !a.getDescription().toLowerCase().contains(q)) continue;
+            result.add(a);
+        }
+        return result;
+    }
+
+    @Override
+    public List<Room> searchRooms(String zoneType, Integer minSecurity, Integer maxSecurity,
+                                  LocalDate fromDetected, LocalDate toDetected,
+                                  Double minHazard, Double maxHazard, String codeSubstring) {
+        // BST do perigo se houver limite de perigo, senão a ST
+        List<Room> base = (minHazard != null || maxHazard != null)
+                ? fromIndex(roomHazardIndex, minHazard, maxHazard)
+                : listRooms();
+
+        String q = (codeSubstring == null || codeSubstring.isBlank()) ? null : codeSubstring.toLowerCase();
+        List<Room> result = new ArrayList<>();
+        for (Room r : base) {
+            if (zoneType != null && !zoneType.equalsIgnoreCase(r.getZoneType())) continue;
+            if (minSecurity != null && r.getSecurityLevel() < minSecurity) continue;
+            if (maxSecurity != null && r.getSecurityLevel() > maxSecurity) continue;
+            if (!inDateRange(r.getDetectionDate(), fromDetected, toDetected)) continue;
+            if (q != null && !r.getRoomCode().toLowerCase().contains(q)) continue;
+            result.add(r);
+        }
+        return result;
     }
 }
