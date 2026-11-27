@@ -1,7 +1,7 @@
 package domain.Artifacts;
 
+import domain.Common.Artifact;
 import domain.Common.Entity;
-import domain.Artifacts.ArtifactType;
 
 /**
  * Relíquia tecnológica de uma civilização anterior.
@@ -23,7 +23,7 @@ public class TechRelic extends Artifact {
      */
     public TechRelic(int id, String name, double weight, int scientificValue, int dangerLevel, String historicalEra) {
         // Passa automaticamente ArtifactType.TECH_RELIC para a superclasse Artifact
-        super(id, name, ArtifactType.TECH_RELIC, weight, scientificValue, dangerLevel);
+        super(id, name, weight, scientificValue, dangerLevel);
         this.historicalEra = historicalEra;
     }
 

@@ -1,7 +1,6 @@
-package domain.Resources;
+package domain.Artifacts;
 
-import domain.Artifacts.Artifact;
-import domain.Artifacts.ArtifactType;
+import domain.Common.Artifact;
 import domain.Common.Entity;
 
 /**
@@ -23,7 +22,7 @@ public class RadioactiveMaterial extends Artifact {
      * @param radiationLevel  radiação (mSv/h)
      */
     public RadioactiveMaterial(int id, String name, double weight, int scientificValue, int dangerLevel, double radiationLevel) {
-        super(id, name, ArtifactType.RADIOACTIVE_MATERIAL, weight, scientificValue, dangerLevel);
+        super(id, name, weight, scientificValue, dangerLevel);
         this.radiationLevel = radiationLevel;
     }
 

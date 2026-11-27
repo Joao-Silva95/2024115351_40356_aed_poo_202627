@@ -2,10 +2,10 @@ package test.R2;
 
 import domain.Artifacts.TechRelic;
 import domain.Common.Entity;
-import domain.Environment.Room;
+import domain.Common.Room;
 import domain.Robots.CarrierRobot;
 import domain.Robots.ExplorerRobot;
-import domain.Robots.Robot;
+import domain.Common.Robot;
 import repository.DatabaseManager;
 
 import java.time.LocalDate;

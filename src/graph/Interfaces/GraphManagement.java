@@ -1,8 +1,8 @@
 package graph.Interfaces;
 
-import domain.Artifacts.Artifact;
+import domain.Common.Artifact;
 import domain.Common.Entity;
-import domain.Robots.Robot;
+import domain.Common.Robot;
 import graph.Enums.WeightType;
 import graph.Model.LabyrinthGraph;
 import graph.Results.CollectionStats;

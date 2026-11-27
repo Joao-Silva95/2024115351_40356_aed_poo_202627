@@ -1,10 +1,10 @@
 package test.R7;
 
-import domain.Artifacts.Artifact;
-import domain.Environment.Room;
-import domain.Resources.EnergyCrystal;
+import domain.Common.Artifact;
+import domain.Common.Room;
+import domain.Artifacts.EnergyCrystal;
 import domain.Robots.ExplorerRobot;
-import domain.Robots.Robot;
+import domain.Common.Robot;
 import graph.Model.LabyrinthGraph;
 import graph.Model.MultiEdge;
 import repository.DatabaseManager;

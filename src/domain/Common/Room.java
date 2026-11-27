@@ -1,6 +1,4 @@
-package domain.Environment;
-
-import domain.Common.Entity;
+package domain.Common;
 
 import java.time.LocalDate;
 

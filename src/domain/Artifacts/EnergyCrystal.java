@@ -1,7 +1,6 @@
-package domain.Resources;
+package domain.Artifacts;
 
-import domain.Artifacts.Artifact;
-import domain.Artifacts.ArtifactType;
+import domain.Common.Artifact;
 import domain.Common.Entity;
 
 /**
@@ -23,7 +22,7 @@ public class EnergyCrystal extends Artifact {
      * @param energyYield     energia fornecida
      */
     public EnergyCrystal(int id, String name, double weight, int scientificValue, int dangerLevel, double energyYield) {
-        super(id, name, ArtifactType.ENERGY_CRYSTAL, weight, scientificValue, dangerLevel);
+        super(id, name, weight, scientificValue, dangerLevel);
         this.energyYield = energyYield;
     }
 

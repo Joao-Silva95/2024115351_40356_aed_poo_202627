@@ -1,9 +1,9 @@
 package graph.Model;
 
-import domain.Artifacts.Artifact;
+import domain.Common.Artifact;
 import domain.Common.Entity;
-import domain.Robots.Robot;
-import domain.Environment.Room;
+import domain.Common.Robot;
+import domain.Common.Room;
 import edu.princeton.cs.algs4.CC;
 import edu.princeton.cs.algs4.Digraph;
 import edu.princeton.cs.algs4.DijkstraSP;

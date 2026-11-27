@@ -1,8 +1,8 @@
 package test.R3;
 
-import domain.Artifacts.Artifact;
-import domain.Environment.Room;
-import domain.Robots.Robot;
+import domain.Common.Artifact;
+import domain.Common.Room;
+import domain.Common.Robot;
 import repository.DatabaseManager;
 
 import java.util.Set;

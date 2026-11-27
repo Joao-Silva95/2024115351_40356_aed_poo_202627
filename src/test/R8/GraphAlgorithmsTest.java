@@ -1,10 +1,10 @@
 package test.R8;
 
-import domain.Artifacts.Artifact;
+import domain.Common.Artifact;
 import domain.Artifacts.TechRelic;
-import domain.Environment.Room;
-import domain.Resources.EnergyCrystal;
-import domain.Robots.Robot;
+import domain.Common.Room;
+import domain.Artifacts.EnergyCrystal;
+import domain.Common.Robot;
 import graph.Enums.RelationType;
 import graph.Enums.WeightType;
 import graph.Model.LabyrinthGraph;

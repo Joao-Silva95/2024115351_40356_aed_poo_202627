@@ -1,6 +1,4 @@
-package domain.Robots;
-
-import domain.Common.Entity;
+package domain.Common;
 
 import java.util.Vector;
 import java.time.LocalDate;

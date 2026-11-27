@@ -1,6 +1,6 @@
 package graph.Results;
 
-import domain.Robots.Robot;
+import domain.Common.Robot;
 
 /**
  * Par de robôs que operaram no mesmo setor.

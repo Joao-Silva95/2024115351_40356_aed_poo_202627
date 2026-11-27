@@ -2,6 +2,7 @@ package domain.Robots;
 
 
 import domain.Common.Entity;
+import domain.Common.Robot;
 
 import java.time.LocalDate;
 

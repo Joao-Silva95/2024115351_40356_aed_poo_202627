@@ -1,9 +1,9 @@
 package test.R4;
 
-import domain.Artifacts.Artifact;
+import domain.Common.Artifact;
 import domain.Common.Entity;
-import domain.Environment.Room;
-import domain.Robots.Robot;
+import domain.Common.Room;
+import domain.Common.Robot;
 import repository.DatabaseManager;
 
 import java.io.IOException;
