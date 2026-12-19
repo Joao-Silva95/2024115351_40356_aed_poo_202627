@@ -304,6 +304,65 @@ public class SearchTest {
         check("searchRooms devolve vazio", db.searchRooms(null, null, null, null, null, null, null, null).isEmpty());
         check("searchRooms com limites devolve vazio", db.searchRooms(null, null, null, null, null, 0.0, 10.0, null).isEmpty());
     }
+    /** 3b: pesquisa de robôs por substring de nome ou ID. */
+    public static void testSearchRobotsBySubstring() {
+        section("R3 - searchRobotsBySubstring");
+        DatabaseManager db = robotsDb("r3_robot_sub.txt");
+
+        check("\"scout\" -> 1 e 2", ids(db.searchRobotsBySubstring("scout")).equals(Set.of(1, 2)));
+        check("Ignora maiúsculas (\"HAULER\") -> 3 e 4", ids(db.searchRobotsBySubstring("HAULER")).equals(Set.of(3, 4)));
+        check("\"-a\" -> 1 e 3", ids(db.searchRobotsBySubstring("-a")).equals(Set.of(1, 3)));
+        check("Por ID (\"3\") -> 3", ids(db.searchRobotsBySubstring("3")).equals(Set.of(3)));
+        check("Sem correspondência -> vazio", db.searchRobotsBySubstring("xyz").isEmpty());
+        check("Texto nulo -> vazio", db.searchRobotsBySubstring(null).isEmpty());
+        check("Texto em branco -> vazio", db.searchRobotsBySubstring("  ").isEmpty());
+    }
+
+    /** 3g: artefactos recolhidos por intervalo de timestamp e subtipo. */
+    public static void testSearchCollectedArtifacts() {
+        section("R3 - searchCollectedArtifacts (timestamp de recolha)");
+        DatabaseManager db = artifactsDb("r3_collected.txt");
+
+        check("Antes de qualquer recolha -> vazio", db.searchCollectedArtifacts(null, null, null).isEmpty());
+
+        db.editEntity(10, Artifact.class, a -> a.setCollectedTimestamp(1000));
+        db.editEntity(12, Artifact.class, a -> a.setCollectedTimestamp(2000));
+        db.editEntity(13, Artifact.class, a -> a.setCollectedTimestamp(3000));
+
+        check("Sem limites -> 10, 12 e 13 (o 11 nunca foi recolhido)",
+                ids(db.searchCollectedArtifacts(null, null, null)).equals(Set.of(10, 12, 13)));
+        check("1500-3000 -> 12 e 13", ids(db.searchCollectedArtifacts(null, 1500L, 3000L)).equals(Set.of(12, 13)));
+        check("Limites inclusivos (1000-1000) -> 10", ids(db.searchCollectedArtifacts(null, 1000L, 1000L)).equals(Set.of(10)));
+        check("Só mínimo 2000 -> 12 e 13", ids(db.searchCollectedArtifacts(null, 2000L, null)).equals(Set.of(12, 13)));
+        check("Só máximo 1000 -> 10", ids(db.searchCollectedArtifacts(null, null, 1000L)).equals(Set.of(10)));
+        check("TechRelic 0-5000 -> 10", ids(db.searchCollectedArtifacts(TechRelic.class, 0L, 5000L)).equals(Set.of(10)));
+        check("EnergyCrystal 0-5000 -> 12", ids(db.searchCollectedArtifacts(EnergyCrystal.class, 0L, 5000L)).equals(Set.of(12)));
+        check("Intervalo invertido -> vazio", db.searchCollectedArtifacts(null, 3000L, 1000L).isEmpty());
+        check("Consistência após as edições", db.validateConsistency().isEmpty());
+
+        db.editEntity(12, Artifact.class, a -> a.setCollectedTimestamp(5000));
+        check("Timestamp alterado: já não aparece em 1500-2500", db.searchCollectedArtifacts(null, 1500L, 2500L).isEmpty());
+        check("Timestamp alterado: aparece em 4000-6000", ids(db.searchCollectedArtifacts(null, 4000L, 6000L)).equals(Set.of(12)));
+
+        db.editEntity(10, Artifact.class, a -> a.setCollectedTimestamp(0));
+        check("Timestamp posto a 0 sai da BST", !ids(db.searchCollectedArtifacts(null, null, null)).contains(10));
+
+        db.removeEntity(13);
+        check("Artefacto removido deixa de aparecer", !ids(db.searchCollectedArtifacts(null, null, null)).contains(13));
+        check("Consistência no fim", db.validateConsistency().isEmpty());
+    }
+
+    /** 3g: robôs de transporte por capacidade de carga. */
+    public static void testSearchCarriers() {
+        section("R3 - searchCarriers (capacidade de carga)");
+        DatabaseManager db = robotsDb("r3_carriers.txt");
+
+        check("Sem limites -> 3 e 4 (exploradores ficam de fora)", ids(db.searchCarriers(null, null)).equals(Set.of(3, 4)));
+        check("Mínimo 60 -> 3", ids(db.searchCarriers(60.0, null)).equals(Set.of(3)));
+        check("Máximo 50 (inclusivo) -> 4", ids(db.searchCarriers(null, 50.0)).equals(Set.of(4)));
+        check("50-100 (inclusivos) -> 3 e 4", ids(db.searchCarriers(50.0, 100.0)).equals(Set.of(3, 4)));
+        check("Mínimo 200 -> vazio", db.searchCarriers(200.0, null).isEmpty());
+    }
 
     /** Executa os testes do R3. */
     public static void runAll() {
@@ -319,6 +378,9 @@ public class SearchTest {
         testSearchRooms();
         testCombinedSearchAfterEditAndRemove();
         testCombinedEmptyDatabase();
+        testSearchRobotsBySubstring();
+        testSearchCollectedArtifacts();
+        testSearchCarriers();
     }
 
     /** @param args não utilizado */

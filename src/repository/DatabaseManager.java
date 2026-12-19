@@ -6,6 +6,7 @@ import domain.Common.Room;
 import domain.Common.Robot;
 import edu.princeton.cs.algs4.RedBlackBST;
 import edu.princeton.cs.algs4.SeparateChainingHashST;
+import domain.Robots.CarrierRobot;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -67,6 +68,10 @@ public class DatabaseManager implements EntityHashManagement, EntityBSTManagemen
      */
     private RedBlackBST<Double, List<Room>> roomHazardIndex = new RedBlackBST<>();
 
+    /**
+     * BST dos artefactos já recolhidos, ordenada pelo timestamp de recolha (ms).
+     */
+    private RedBlackBST<Long, List<Artifact>> artifactCollectedIndex = new RedBlackBST<>();
     /**
      * Ficheiro de texto onde as entidades removidas são arquivadas.
      */
@@ -219,6 +224,7 @@ public class DatabaseManager implements EntityHashManagement, EntityBSTManagemen
             double val = a.getScientificValue();
             if (!artifactValueIndex.contains(val)) artifactValueIndex.put(val, new ArrayList<>());
             artifactValueIndex.get(val).add(a);
+            if (a.getCollectedTimestamp() > 0) addTo(artifactCollectedIndex, a.getCollectedTimestamp(), a);
         } else if (e instanceof Room rm) {
             double hazard = rm.getEnvironmentalHazardIndex();
             if (!roomHazardIndex.contains(hazard)) roomHazardIndex.put(hazard, new ArrayList<>());
@@ -239,6 +245,7 @@ public class DatabaseManager implements EntityHashManagement, EntityBSTManagemen
             }
         } else if (e instanceof Artifact a) {
             double val = a.getScientificValue();
+            if (a.getCollectedTimestamp() > 0) removeFrom(artifactCollectedIndex, a.getCollectedTimestamp(), a);
             if (artifactValueIndex.contains(val)) {
                 List<Artifact> list = artifactValueIndex.get(val);
                 list.remove(a);
@@ -252,6 +259,24 @@ public class DatabaseManager implements EntityHashManagement, EntityBSTManagemen
                 if (list.isEmpty()) roomHazardIndex.delete(hazard);
             }
         }
+    }
+
+    /** Acrescenta o valor à lista da chave, criando a lista se for a primeira vez. */
+    private static <K extends Comparable<K>, V> void addTo(RedBlackBST<K, List<V>> bst, K key, V value) {
+        List<V> list = bst.get(key);
+        if (list == null) {
+            list = new ArrayList<>();
+            bst.put(key, list);
+        }
+        list.add(value);
+    }
+
+    /** Retira o valor da lista da chave e apaga a chave se a lista ficar vazia. */
+    private static <K extends Comparable<K>, V> void removeFrom(RedBlackBST<K, List<V>> bst, K key, V value) {
+        List<V> list = bst.get(key);
+        if (list == null) return;
+        list.remove(value);
+        if (list.isEmpty()) bst.delete(key);
     }
 
     //===================================================R4: ARQUIVO===================================================
@@ -294,6 +319,7 @@ public class DatabaseManager implements EntityHashManagement, EntityBSTManagemen
         checkIndex("Artefacto", artifacts, artifactValueIndex,
                 a -> (double) a.getScientificValue(), problems);
         checkIndex("Sala", rooms, roomHazardIndex, Room::getEnvironmentalHazardIndex, problems);
+        checkIndex("Artefacto (recolha)", artifacts, artifactCollectedIndex, a -> a.getCollectedTimestamp() > 0 ? Long.valueOf(a.getCollectedTimestamp()) : null, problems);
         return problems;
     }
 
@@ -326,19 +352,24 @@ public class DatabaseManager implements EntityHashManagement, EntityBSTManagemen
 
     /**
      * Compara uma ST com a BST correspondente, nos dois sentidos.
+     * Se keyOf devolver null, a entidade não deve estar nessa BST.
      *
-     * @param label  nome do tipo, para as mensagens
-     * @param st     ST do tipo
-     * @param bst    BST do tipo
-     * @param keyOf  função que dá a chave atual da entidade na BST
+     * @param label    nome do tipo, para as mensagens
+     * @param st       ST do tipo
+     * @param bst      BST do tipo
+     * @param keyOf    função que dá a chave atual da entidade na BST (ou null se não indexada)
      * @param problems lista onde são acrescentados os problemas
      */
-    private <T extends Entity> void checkIndex(String label, SeparateChainingHashST<Integer, T> st,
-                                               RedBlackBST<Double, List<T>> bst,
-                                               Function<T, Double> keyOf, List<String> problems) {
-        // ST -> BST: cada entidade está uma vez, na chave atual, como a mesma referência
+    private <K extends Comparable<K>, T extends Entity> void checkIndex(
+            String label, SeparateChainingHashST<Integer, T> st, RedBlackBST<K, List<T>> bst,
+            Function<T, K> keyOf, List<String> problems) {
+
+        // ST -> BST: cada entidade indexável está uma vez, na chave atual, como a mesma referência
+        int expected = 0;
         for (T e : values(st)) {
-            double key = keyOf.apply(e);
+            K key = keyOf.apply(e);
+            if (key == null) continue;
+            expected++;
             List<T> list = bst.contains(key) ? bst.get(key) : null;
             int count = 0;
             if (list != null) for (T x : list) if (x == e) count++;
@@ -350,21 +381,22 @@ public class DatabaseManager implements EntityHashManagement, EntityBSTManagemen
 
         // BST -> ST: sem fantasmas, sem cópias, sem chaves desatualizadas, sem listas vazias
         int inBst = 0;
-        for (double key : bst.keys()) {
+        for (K key : bst.keys()) {
             List<T> list = bst.get(key);
             if (list.isEmpty()) problems.add(label + ": a BST tem uma lista vazia na chave " + key);
             for (T x : list) {
                 inBst++;
-                if (Double.compare(keyOf.apply(x), key) != 0)
+                K current = keyOf.apply(x);
+                if (!key.equals(current))
                     problems.add(label + " " + x.getId() + " está na BST com a chave " + key
-                            + " mas o valor atual é " + keyOf.apply(x));
+                            + " mas o valor atual é " + current);
                 if (st.get(x.getId()) != x)
                     problems.add(label + " " + x.getId() + " está na BST mas não é o mesmo objeto da ST"
                             + " (fantasma ou cópia)");
             }
         }
-        if (inBst != st.size())
-            problems.add(label + ": a ST tem " + st.size() + " entidades e a BST tem " + inBst);
+        if (inBst != expected)
+            problems.add(label + ": esperadas " + expected + " entidades na BST e encontradas " + inBst);
     }
 
     @Override
@@ -372,6 +404,7 @@ public class DatabaseManager implements EntityHashManagement, EntityBSTManagemen
         robotBatteryIndex = new RedBlackBST<>();
         artifactValueIndex = new RedBlackBST<>();
         roomHazardIndex = new RedBlackBST<>();
+        artifactCollectedIndex = new RedBlackBST<>();
         for (Entity e : listAllEntities()) index(e);
     }
 
@@ -514,6 +547,40 @@ public class DatabaseManager implements EntityHashManagement, EntityBSTManagemen
             if (!inDateRange(r.getDetectionDate(), fromDetected, toDetected)) continue;
             if (q != null && !r.getRoomCode().toLowerCase().contains(q)) continue;
             result.add(r);
+        }
+        return result;
+    }
+    @Override
+    public List<Robot> searchRobotsBySubstring(String query) {
+        List<Robot> matches = new ArrayList<>();
+        if (query == null || query.isBlank()) return matches;
+        String q = query.toLowerCase();
+        for (Robot r : listRobots())
+            if (r.getName().toLowerCase().contains(q) || String.valueOf(r.getId()).contains(q))
+                matches.add(r);
+        return matches;
+    }
+
+    @Override
+    public List<Artifact> searchCollectedArtifacts(Class<? extends Artifact> type, Long from, Long to) {
+        long lo = (from == null) ? Long.MIN_VALUE : from;
+        long hi = (to == null) ? Long.MAX_VALUE : to;
+        List<Artifact> result = new ArrayList<>();
+        if (lo > hi) return result;
+        for (Long key : artifactCollectedIndex.keys(lo, hi))
+            for (Artifact a : artifactCollectedIndex.get(key))
+                if (type == null || type.isInstance(a)) result.add(a);
+        return result;
+    }
+
+    @Override
+    public List<CarrierRobot> searchCarriers(Double minCapacity, Double maxCapacity) {
+        List<CarrierRobot> result = new ArrayList<>();
+        for (Robot r : listRobots()) {
+            if (!(r instanceof CarrierRobot c)) continue;
+            if (minCapacity != null && c.getCargoCapacity() < minCapacity) continue;
+            if (maxCapacity != null && c.getCargoCapacity() > maxCapacity) continue;
+            result.add(c);
         }
         return result;
     }
