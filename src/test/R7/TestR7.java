@@ -52,7 +52,7 @@ public class TestR7 {
         long timestamp = System.currentTimeMillis();
         graph.adicionarAresta("R-01", "R-02", 15.0, 5.0, 2.0, 10.0, timestamp);
 
-        check("Aresta registada no vector hasEdges", graph.hasEdges.size() == 1);
+        check("Aresta registada na fila hasEdges", graph.hasEdges.size() == 1);
 
         MultiEdge edge = graph.hasEdges.peek();
         check("Peso Distância correto (15.0)", edge.getDistance() == 15.0);
