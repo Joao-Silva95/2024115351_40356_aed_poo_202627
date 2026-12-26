@@ -52,9 +52,9 @@ public class TestR7 {
         long timestamp = System.currentTimeMillis();
         graph.adicionarAresta("R-01", "R-02", 15.0, 5.0, 2.0, 10.0, timestamp);
 
-        check("Aresta registada no vector hasEdges", graph.hasEdges.size() == 1);
+        check("Aresta registada na fila hasEdges", graph.hasEdges.size() == 1);
 
-        MultiEdge edge = graph.hasEdges.get(0);
+        MultiEdge edge = graph.hasEdges.peek();
         check("Peso Distância correto (15.0)", edge.getDistance() == 15.0);
         check("Peso Custo de Energia correto (5.0)", edge.getEnergyCost() == 5.0);
         check("Peso Nível de Radiação correto (2.0)", edge.getRadiationDangerLevel() == 2.0);
@@ -105,7 +105,7 @@ public class TestR7 {
         // Adicionar aresta inicial entre salas (ID 20 e 21)
         graph.adicionarAresta("20", "21", 15.0, 5.0, 2.0, 10.0, System.currentTimeMillis());
         check("Grafo possui 1 aresta após inserção", graph.hasEdges.size() == 1);
-        check("Peso da aresta (distância) está correto", graph.hasEdges.get(0).getDistance() == 15.0);
+        check("Peso da aresta (distância) está correto", graph.hasEdges.peek().getDistance() == 15.0);
 
         // Adicionar nova aresta e verificar incremento
         graph.adicionarAresta("21", "22", 8.0, 3.0, 1.0, 4.0, System.currentTimeMillis());
