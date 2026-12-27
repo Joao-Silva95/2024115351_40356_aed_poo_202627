@@ -26,6 +26,7 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.ListView;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import repository.DatabaseManager;
@@ -51,6 +52,7 @@ public class RoboLabyrinthController {
     @FXML private BorderPane graphTabPane;
     @FXML private HBox relationFiltersBox;
     @FXML private CheckBox cbLabels;
+    @FXML private ToggleButton tbMazeLayout;
 
     @FXML private ComboBox<String> cbOrigin;
     @FXML private ComboBox<String> cbDest;
@@ -100,6 +102,7 @@ public class RoboLabyrinthController {
             relationFiltersBox.getChildren().add(relationFiltersBox.getChildren().size() - 1, cb);
         }
 
+        syncMazeToggleText();
         refreshAll();
     }
 
@@ -173,6 +176,23 @@ public class RoboLabyrinthController {
 
     @FXML private void onToggleLabels() {
         graphCanvas.setShowLabels(cbLabels.isSelected());
+    }
+
+    @FXML private void onToggleMazeLayout() {
+        boolean enabled = tbMazeLayout != null ? tbMazeLayout.isSelected() : !graphCanvas.isMazeLayoutMode();
+        graphCanvas.setMazeLayoutMode(enabled);
+        syncMazeToggleText();
+    }
+
+    @FXML private void onResetLayout() {
+        graphCanvas.resetLayout();
+    }
+
+    private void syncMazeToggleText() {
+        if (tbMazeLayout == null) return;
+        boolean maze = graphCanvas.isMazeLayoutMode();
+        tbMazeLayout.setSelected(maze);
+        tbMazeLayout.setText(maze ? "Modo: Labirinto" : "Modo: Círculo");
     }
 
     @FXML private void onShowFullGraph() {

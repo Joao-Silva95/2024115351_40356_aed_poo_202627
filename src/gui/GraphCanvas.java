@@ -1,5 +1,5 @@
 package gui;
-
+//BUG CONHECIDO: n salva a posiçao atual quando muda de modo
 import domain.Common.Artifact;
 import domain.Common.Entity;
 import domain.Common.Robot;
@@ -26,25 +26,26 @@ import javafx.scene.text.Text;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Painel JavaFX para desenhar o {@link LabyrinthGraph} e destacar caminhos/subgrafos (R9b/c).
- * Usa estruturas auxiliares do algs4 (SeparateChainingHashST e SET) para coerência com o núcleo.
- */
 public class GraphCanvas extends Pane {
 
     private LabyrinthGraph graph;
     private PathResult highlightedPath;
     private SET<RelationType> visibleRelations = defaultRelationSet();
     private boolean showLabels = true;
+    private boolean mazeLayoutMode = true;
+
     private final SeparateChainingHashST<String, Point2D> positions = new SeparateChainingHashST<>();
+    private final SeparateChainingHashST<String, Point2D> savedPositions = new SeparateChainingHashST<>();
     private final List<String> drawOrder = new ArrayList<>();
+
     private String draggingVertex = null;
     private double dragOffsetX;
     private double dragOffsetY;
     private double lastLayoutW = -1;
     private double lastLayoutH = -1;
-    private static final double NODE_HIT_RADIUS = 24.0;
-    private final SeparateChainingHashST<String, Point2D> savedPositions = new SeparateChainingHashST<>();
+
+    private static final double NODE_HIT_RADIUS = 28.0;
+    private static final double PARALLEL_OFFSET_STEP = 12.0;
 
     public GraphCanvas() {
         setMinSize(600, 420);
@@ -60,33 +61,42 @@ public class GraphCanvas extends Pane {
         return set;
     }
 
+    public void setMazeLayoutMode(boolean enabled) {
+        this.mazeLayoutMode = enabled;
+        resetLayout();
+    }
+
+    public boolean isMazeLayoutMode() {
+        return mazeLayoutMode;
+    }
+
     public void setGraph(LabyrinthGraph graph) {
         this.graph = graph;
         this.highlightedPath = null;
-        clearCurrentPositions();
+        clearPositions(positions);
         lastLayoutW = -1;
         lastLayoutH = -1;
         redraw();
     }
 
     public void resetLayout() {
-        clearCurrentPositions();
-        clearSavedPositions();
+        clearPositions(positions);
+        clearPositions(savedPositions);
         lastLayoutW = -1;
         lastLayoutH = -1;
         redraw();
     }
 
-    private void clearCurrentPositions() {
-        List<String> keys = new ArrayList<>();
-        for (String key : positions.keys()) keys.add(key);
-        for (String key : keys) positions.delete(key);
+    public void removeSavedPosition(String vertexId) {
+        if (vertexId == null) return;
+        if (positions.contains(vertexId)) positions.delete(vertexId);
+        if (savedPositions.contains(vertexId)) savedPositions.delete(vertexId);
     }
 
-    private void clearSavedPositions() {
+    private void clearPositions(SeparateChainingHashST<String, Point2D> table) {
         List<String> keys = new ArrayList<>();
-        for (String key : savedPositions.keys()) keys.add(key);
-        for (String key : keys) savedPositions.delete(key);
+        for (String key : table.keys()) keys.add(key);
+        for (String key : keys) table.delete(key);
     }
 
     public void setHighlightedPath(PathResult path) {
@@ -139,46 +149,66 @@ public class GraphCanvas extends Pane {
             }
         }
 
-        // 1. Arestas
+        // 1. Ligacoes / corredores
+        SeparateChainingHashST<String, Integer> pairCounts = new SeparateChainingHashST<>();
+        SeparateChainingHashST<String, Integer> pairSeen = new SeparateChainingHashST<>();
+        for (MultiEdge e : graph.hasEdges) {
+            if (!visibleRelations.contains(e.getType())) continue;
+            if (!validEdge(e)) continue;
+            String a = String.valueOf(graph.hasVertices.get(e.from()).getId());
+            String b = String.valueOf(graph.hasVertices.get(e.to()).getId());
+            String key = pairKey(a, b);
+            pairCounts.put(key, (pairCounts.contains(key) ? pairCounts.get(key) : 0) + 1);
+        }
+
         int edgeIndex = 0;
         for (MultiEdge e : graph.hasEdges) {
             int currentIndex = edgeIndex++;
             if (!visibleRelations.contains(e.getType())) continue;
-            Entity fromEnt = graph.hasVertices.get(e.from());
-            Entity toEnt = graph.hasVertices.get(e.to());
-            String fromId = String.valueOf(fromEnt.getId());
-            String toId = String.valueOf(toEnt.getId());
+            if (!validEdge(e)) continue;
+
+            String fromId = String.valueOf(graph.hasVertices.get(e.from()).getId());
+            String toId = String.valueOf(graph.hasVertices.get(e.to()).getId());
             if (!positions.contains(fromId) || !positions.contains(toId)) continue;
+
             Point2D p1 = positions.get(fromId);
             Point2D p2 = positions.get(toId);
 
+            String key = pairKey(fromId, toId);
+            int total = pairCounts.contains(key) ? pairCounts.get(key) : 1;
+            int idx = pairSeen.contains(key) ? pairSeen.get(key) : 0;
+            pairSeen.put(key, idx + 1);
+
+            double offset = (total == 1) ? 0.0 : (idx - (total - 1) / 2.0) * PARALLEL_OFFSET_STEP;
             boolean isHi = pathEdgeIndices.contains(currentIndex);
             Color color = isHi ? Color.web("#ffd166") : edgeColor(e.getType());
-            double stroke = isHi ? 3.5 : (e.getType().isRoutable() ? 2.0 : 1.2);
+            double stroke = isHi ? 3.5 : (e.getType() == RelationType.CORRIDOR ? 3.0 : (e.getType().isRoutable() ? 2.0 : 1.2));
 
-            Line line = new Line(p1.getX(), p1.getY(), p2.getX(), p2.getY());
-            line.setStroke(color);
-            line.setStrokeWidth(stroke);
-            if (!e.getType().isRoutable()) {
-                line.getStrokeDashArray().addAll(6.0, 5.0);
-            }
-            getChildren().add(line);
+            if (mazeLayoutMode && e.getType() == RelationType.CORRIDOR) {
+                drawOrthogonalCorridor(p1, p2, offset, color, stroke, isHi, e);
+            } else {
+                Point2D[] shifted = offsetSegment(p1, p2, offset);
+                Line line = new Line(shifted[0].getX(), shifted[0].getY(), shifted[1].getX(), shifted[1].getY());
+                line.setStroke(color);
+                line.setStrokeWidth(stroke);
+                if (!e.getType().isRoutable()) {
+                    line.getStrokeDashArray().addAll(6.0, 5.0);
+                }
+                getChildren().add(line);
+                drawArrowHead(shifted[0], shifted[1], color, isHi ? 10 : 7);
 
-            drawArrowHead(p1, p2, color, isHi ? 10 : 7);
-
-            if (showLabels && (isHi || e.getType() == RelationType.CORRIDOR)) {
-                double mx = (p1.getX() + p2.getX()) / 2.0;
-                double my = (p1.getY() + p2.getY()) / 2.0 - 6;
-                String txt = String.format("d=%.0f e=%.0f r=%.0f",
-                        e.getDistance(), e.getEnergyCost(), e.getRadiationDangerLevel());
-                Text label = new Text(mx - 28, my, txt);
-                label.setFill(isHi ? Color.web("#ffd166") : Color.web("#b8c0d4"));
-                label.setFont(Font.font("System", FontWeight.NORMAL, 10));
-                getChildren().add(label);
+                if (showLabels && isHi) {
+                    double mx = (shifted[0].getX() + shifted[1].getX()) / 2.0;
+                    double my = (shifted[0].getY() + shifted[1].getY()) / 2.0 - 6;
+                    Text label = new Text(mx - 28, my, formatWeights(e));
+                    label.setFill(Color.web("#ffd166"));
+                    label.setFont(Font.font("System", FontWeight.NORMAL, 10));
+                    getChildren().add(label);
+                }
             }
         }
 
-        // 2. Vértices
+        // 2. Salas (caixas no modo labirinto) e entidades
         for (Entity entity : graph.hasVertices) {
             String id = String.valueOf(entity.getId());
             if (!positions.contains(id)) continue;
@@ -190,7 +220,9 @@ public class GraphCanvas extends Pane {
             getChildren().add(node);
 
             if (showLabels) {
-                Text label = new Text(p.getX() - 26, p.getY() + 30, id + ": " + entity.getName());
+                double yOff = (mazeLayoutMode && entity instanceof Room) ? -4 : 30;
+                Text label = new Text(p.getX() - (entity instanceof Room ? 42 : 26), p.getY() + yOff,
+                        id + ": " + entity.getName());
                 label.setFill(isHi ? Color.web("#ffd166") : Color.WHITE);
                 label.setFont(Font.font("System", isHi ? FontWeight.BOLD : FontWeight.NORMAL, 11));
                 getChildren().add(label);
@@ -198,54 +230,151 @@ public class GraphCanvas extends Pane {
         }
     }
 
+    private void drawOrthogonalCorridor(Point2D p1, Point2D p2, double offset,
+                                        Color color, double stroke, boolean isHi, MultiEdge e) {
+        double midX = (p1.getX() + p2.getX()) / 2.0 + offset;
+        Point2D c1 = new Point2D(midX, p1.getY());
+        Point2D c2 = new Point2D(midX, p2.getY());
+
+        addSegment(p1, c1, color, stroke);
+        addSegment(c1, c2, color, stroke);
+        addSegment(c2, p2, color, stroke);
+        drawArrowHead(c2, p2, color, isHi ? 10 : 7);
+
+        if (showLabels) {
+            Text label = new Text(midX - 28, (p1.getY() + p2.getY()) / 2.0 - 6, formatWeights(e));
+            label.setFill(isHi ? Color.web("#ffd166") : Color.web("#b8c0d4"));
+            label.setFont(Font.font("System", FontWeight.NORMAL, 10));
+            getChildren().add(label);
+        }
+    }
+
+    private void addSegment(Point2D a, Point2D b, Color color, double stroke) {
+        Line line = new Line(a.getX(), a.getY(), b.getX(), b.getY());
+        line.setStroke(color);
+        line.setStrokeWidth(stroke);
+        getChildren().add(line);
+    }
+
+    private String formatWeights(MultiEdge e) {
+        return String.format("d=%.0f e=%.0f r=%.0f",
+                e.getDistance(), e.getEnergyCost(), e.getRadiationDangerLevel());
+    }
+
+    private boolean validEdge(MultiEdge e) {
+        return e.from() >= 0 && e.from() < graph.hasVertices.size()
+                && e.to() >= 0 && e.to() < graph.hasVertices.size();
+    }
+
     private void ensurePositions(double w, double h) {
         boolean firstOrResized = lastLayoutW < 0 || lastLayoutH < 0
                 || Math.abs(w - lastLayoutW) > 2 || Math.abs(h - lastLayoutH) > 2;
 
         if (!firstOrResized) {
-            // Apenas garante posições para vértices novos (ex.: após inserir entidade)
-            double cx = w / 2.0;
-            double cy = h / 2.0;
-            int idx = 0;
             for (Entity e : graph.hasVertices) {
                 String id = String.valueOf(e.getId());
-                if (!positions.contains(id)) {
-                    double angle = (2 * Math.PI * idx) / Math.max(1, graph.hasVertices.size());
-                    positions.put(id, new Point2D(cx + 120 * Math.cos(angle), cy + 120 * Math.sin(angle)));
+                if (savedPositions.contains(id)) {
+                    positions.put(id, savedPositions.get(id));
                 }
-                idx++;
             }
             return;
         }
 
-        SeparateChainingHashST<String, Point2D> previous = new SeparateChainingHashST<>();
-        for (String key : positions.keys()) {
-            previous.put(key, positions.get(key));
+        double sx = (lastLayoutW > 0) ? (w / lastLayoutW) : 1.0;
+        double sy = (lastLayoutH > 0) ? (h / lastLayoutH) : 1.0;
+
+        if (mazeLayoutMode) {
+            computeMazeGridLayout(w, h);
+        } else {
+            computeCircleLayout(w, h);
         }
 
-        computeLayout(w, h);
-
         if (lastLayoutW > 0 && lastLayoutH > 0) {
-            double sx = w / lastLayoutW;
-            double sy = h / lastLayoutH;
-            for (String key : previous.keys()) {
+            List<String> savedKeys = new ArrayList<>();
+            for (String key : savedPositions.keys()) savedKeys.add(key);
+            for (String key : savedKeys) {
+                Point2D scaled = new Point2D(
+                        savedPositions.get(key).getX() * sx,
+                        savedPositions.get(key).getY() * sy
+                );
+                savedPositions.put(key, scaled);
                 if (positions.contains(key)) {
-                    Point2D oldP = previous.get(key);
-                    positions.put(key, new Point2D(oldP.getX() * sx, oldP.getY() * sy));
+                    positions.put(key, scaled);
+                }
+            }
+        } else {
+            for (String key : savedPositions.keys()) {
+                if (positions.contains(key)) {
+                    positions.put(key, savedPositions.get(key));
                 }
             }
         }
 
-        for (String id : savedPositions.keys()) {
-            if (positions.contains(id)) {
-                positions.put(id, savedPositions.get(id));
-            }
-        }
         lastLayoutW = w;
         lastLayoutH = h;
     }
 
-    private void computeLayout(double w, double h) {
+    private void computeMazeGridLayout(double w, double h) {
+        List<Room> rooms = new ArrayList<>();
+        List<Entity> others = new ArrayList<>();
+        for (Entity e : graph.hasVertices) {
+            if (e instanceof Room r) rooms.add(r);
+            else others.add(e);
+        }
+
+        int cols = Math.max(1, (int) Math.ceil(Math.sqrt(Math.max(1, rooms.size()))));
+        int rows = Math.max(1, (int) Math.ceil((double) rooms.size() / cols));
+        double marginX = 90;
+        double marginY = 80;
+        double cellW = Math.max(140, (w - marginX * 2) / cols);
+        double cellH = Math.max(110, (h - marginY * 2) / rows);
+
+        for (int i = 0; i < rooms.size(); i++) {
+            int r = i / cols;
+            int c = i % cols;
+            double x = marginX + (c + 0.5) * cellW;
+            double y = marginY + (r + 0.5) * cellH;
+            positions.put(String.valueOf(rooms.get(i).getId()), new Point2D(x, y));
+        }
+
+        // Ancora robos/artefactos perto da sala ligada por LOCATION (se existir)
+        int fallbackIdx = 0;
+        for (Entity ent : others) {
+            String id = String.valueOf(ent.getId());
+            Point2D anchor = findLocationAnchor(ent);
+            if (anchor != null) {
+                double dx = (ent instanceof Robot) ? -42 : 42;
+                double dy = 38;
+                positions.put(id, new Point2D(anchor.getX() + dx, anchor.getY() + dy));
+            } else {
+                double x = 70 + (fallbackIdx % 4) * 140;
+                double y = h - 45;
+                positions.put(id, new Point2D(x, y));
+                fallbackIdx++;
+            }
+        }
+    }
+
+    private Point2D findLocationAnchor(Entity ent) {
+        int targetIdx = -1;
+        for (int i = 0; i < graph.hasVertices.size(); i++) {
+            if (graph.hasVertices.get(i) == ent) {
+                targetIdx = i;
+                break;
+            }
+        }
+        if (targetIdx < 0) return null;
+
+        for (MultiEdge e : graph.hasEdges) {
+            if (e.getType() == RelationType.LOCATION && e.to() == targetIdx && validEdge(e)) {
+                String roomId = String.valueOf(graph.hasVertices.get(e.from()).getId());
+                if (positions.contains(roomId)) return positions.get(roomId);
+            }
+        }
+        return null;
+    }
+
+    private void computeCircleLayout(double w, double h) {
         List<Entity> rooms = new ArrayList<>();
         List<Entity> robots = new ArrayList<>();
         List<Entity> artifacts = new ArrayList<>();
@@ -288,10 +417,19 @@ public class GraphCanvas extends Pane {
     private Shape createVertexShape(Entity entity, Point2D p, boolean highlighted) {
         Shape shape;
         if (entity instanceof Room r) {
-            Circle c = new Circle(p.getX(), p.getY(), 18);
-            double h = r.getHazardIndex();
-            c.setFill(h >= 7 ? Color.web("#e63946") : (h >= 4 ? Color.web("#f4a261") : Color.web("#2a9d8f")));
-            shape = c;
+            if (mazeLayoutMode) {
+                Rectangle box = new Rectangle(p.getX() - 56, p.getY() - 28, 112, 56);
+                box.setArcWidth(10);
+                box.setArcHeight(10);
+                double h = r.getHazardIndex();
+                box.setFill(h >= 7 ? Color.web("#5c1d24") : (h >= 4 ? Color.web("#5c3b1e") : Color.web("#1b433e")));
+                shape = box;
+            } else {
+                Circle c = new Circle(p.getX(), p.getY(), 18);
+                double h = r.getHazardIndex();
+                c.setFill(h >= 7 ? Color.web("#e63946") : (h >= 4 ? Color.web("#f4a261") : Color.web("#2a9d8f")));
+                shape = c;
+            }
         } else if (entity instanceof Robot) {
             Rectangle rect = new Rectangle(p.getX() - 14, p.getY() - 14, 28, 28);
             rect.setArcWidth(6);
@@ -337,6 +475,24 @@ public class GraphCanvas extends Pane {
             case COLLECTS -> Color.web("#c77dff");
             case MAINTENANCE -> Color.web("#118ab2");
             case COMMUNICATION -> Color.web("#4cc9f0");
+        };
+    }
+
+    private String pairKey(String a, String b) {
+        return (a.compareTo(b) <= 0) ? (a + "|" + b) : (b + "|" + a);
+    }
+
+    private Point2D[] offsetSegment(Point2D p1, Point2D p2, double offset) {
+        if (Math.abs(offset) < 0.001) return new Point2D[]{p1, p2};
+        double dx = p2.getX() - p1.getX();
+        double dy = p2.getY() - p1.getY();
+        double len = Math.hypot(dx, dy);
+        if (len < 1) return new Point2D[]{p1, p2};
+        double nx = -dy / len;
+        double ny = dx / len;
+        return new Point2D[]{
+                new Point2D(p1.getX() + nx * offset, p1.getY() + ny * offset),
+                new Point2D(p2.getX() + nx * offset, p2.getY() + ny * offset)
         };
     }
 
@@ -386,21 +542,10 @@ public class GraphCanvas extends Pane {
         for (int i = drawOrder.size() - 1; i >= 0; i--) {
             String vertexId = drawOrder.get(i);
             Point2D p = positions.get(vertexId);
-            if (p != null && p.distance(x, y) <= NODE_HIT_RADIUS) {
-                return vertexId;
-            }
-        }
-        for (String vertexId : positions.keys()) {
-            Point2D p = positions.get(vertexId);
-            if (p != null && p.distance(x, y) <= NODE_HIT_RADIUS) {
+            if (p != null && p.distance(x, y) <= NODE_HIT_RADIUS + 20) {
                 return vertexId;
             }
         }
         return null;
-    }
-    public void removeSavedPosition(String vertexId) {
-        if (vertexId == null) return;
-        if (positions.contains(vertexId)) positions.delete(vertexId);
-        if (savedPositions.contains(vertexId)) savedPositions.delete(vertexId);
     }
 }
