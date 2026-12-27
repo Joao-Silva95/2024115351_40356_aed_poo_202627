@@ -4,11 +4,14 @@ import domain.Common.Artifact;
 import domain.Common.Entity;
 import domain.Common.Robot;
 import domain.Common.Room;
+import edu.princeton.cs.algs4.SET;
+import edu.princeton.cs.algs4.SeparateChainingHashST;
 import graph.Enums.RelationType;
 import graph.Model.LabyrinthGraph;
 import graph.Model.MultiEdge;
 import graph.Results.PathResult;
 import javafx.geometry.Point2D;
+import javafx.scene.Cursor;
 import javafx.scene.layout.Pane;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
@@ -21,34 +24,69 @@ import javafx.scene.text.FontWeight;
 import javafx.scene.text.Text;
 
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 
 /**
  * Painel JavaFX para desenhar o {@link LabyrinthGraph} e destacar caminhos/subgrafos (R9b/c).
+ * Usa estruturas auxiliares do algs4 (SeparateChainingHashST e SET) para coerência com o núcleo.
  */
 public class GraphCanvas extends Pane {
 
     private LabyrinthGraph graph;
     private PathResult highlightedPath;
-    private Set<RelationType> visibleRelations = new HashSet<>(Set.of(RelationType.values()));
+    private SET<RelationType> visibleRelations = defaultRelationSet();
     private boolean showLabels = true;
-    private final Map<String, Point2D> positions = new HashMap<>();
+    private final SeparateChainingHashST<String, Point2D> positions = new SeparateChainingHashST<>();
+    private final List<String> drawOrder = new ArrayList<>();
+    private String draggingVertex = null;
+    private double dragOffsetX;
+    private double dragOffsetY;
+    private double lastLayoutW = -1;
+    private double lastLayoutH = -1;
+    private static final double NODE_HIT_RADIUS = 24.0;
+    private final SeparateChainingHashST<String, Point2D> savedPositions = new SeparateChainingHashST<>();
 
     public GraphCanvas() {
         setMinSize(600, 420);
         setStyle("-fx-background-color: #181a20; -fx-border-color: #303440; -fx-border-width: 1;");
         widthProperty().addListener((obs, o, n) -> redraw());
         heightProperty().addListener((obs, o, n) -> redraw());
+        initDragHandlers();
+    }
+
+    private static SET<RelationType> defaultRelationSet() {
+        SET<RelationType> set = new SET<>();
+        for (RelationType rt : RelationType.values()) set.add(rt);
+        return set;
     }
 
     public void setGraph(LabyrinthGraph graph) {
         this.graph = graph;
         this.highlightedPath = null;
+        clearCurrentPositions();
+        lastLayoutW = -1;
+        lastLayoutH = -1;
         redraw();
+    }
+
+    public void resetLayout() {
+        clearCurrentPositions();
+        clearSavedPositions();
+        lastLayoutW = -1;
+        lastLayoutH = -1;
+        redraw();
+    }
+
+    private void clearCurrentPositions() {
+        List<String> keys = new ArrayList<>();
+        for (String key : positions.keys()) keys.add(key);
+        for (String key : keys) positions.delete(key);
+    }
+
+    private void clearSavedPositions() {
+        List<String> keys = new ArrayList<>();
+        for (String key : savedPositions.keys()) keys.add(key);
+        for (String key : keys) savedPositions.delete(key);
     }
 
     public void setHighlightedPath(PathResult path) {
@@ -56,8 +94,12 @@ public class GraphCanvas extends Pane {
         redraw();
     }
 
-    public void setVisibleRelations(Set<RelationType> relations) {
-        this.visibleRelations = new HashSet<>(relations);
+    public void setVisibleRelations(SET<RelationType> relations) {
+        SET<RelationType> copy = new SET<>();
+        if (relations != null) {
+            for (RelationType rt : relations) copy.add(rt);
+        }
+        this.visibleRelations = copy;
         redraw();
     }
 
@@ -68,7 +110,7 @@ public class GraphCanvas extends Pane {
 
     public void redraw() {
         getChildren().clear();
-        positions.clear();
+        drawOrder.clear();
 
         if (graph == null || graph.hasVertices.isEmpty()) {
             Text empty = new Text(24, 36, "Grafo vazio.");
@@ -79,27 +121,38 @@ public class GraphCanvas extends Pane {
 
         double w = Math.max(getWidth(), 640);
         double h = Math.max(getHeight(), 440);
-        computeLayout(w, h);
+        ensurePositions(w, h);
 
-        Set<MultiEdge> pathEdges = new HashSet<>();
-        Set<String> pathVertices = new HashSet<>();
+        SET<Integer> pathEdgeIndices = new SET<>();
+        SET<String> pathVertices = new SET<>();
         if (highlightedPath != null) {
-            pathEdges.addAll(highlightedPath.edges());
-            pathVertices.addAll(highlightedPath.vertices());
+            for (String vertex : highlightedPath.vertices()) pathVertices.add(vertex);
+            for (MultiEdge target : highlightedPath.edges()) {
+                int idx = 0;
+                for (MultiEdge candidate : graph.hasEdges) {
+                    if (candidate == target) {
+                        pathEdgeIndices.add(idx);
+                        break;
+                    }
+                    idx++;
+                }
+            }
         }
 
         // 1. Arestas
+        int edgeIndex = 0;
         for (MultiEdge e : graph.hasEdges) {
+            int currentIndex = edgeIndex++;
             if (!visibleRelations.contains(e.getType())) continue;
             Entity fromEnt = graph.hasVertices.get(e.from());
             Entity toEnt = graph.hasVertices.get(e.to());
             String fromId = String.valueOf(fromEnt.getId());
             String toId = String.valueOf(toEnt.getId());
+            if (!positions.contains(fromId) || !positions.contains(toId)) continue;
             Point2D p1 = positions.get(fromId);
             Point2D p2 = positions.get(toId);
-            if (p1 == null || p2 == null) continue;
 
-            boolean isHi = pathEdges.contains(e);
+            boolean isHi = pathEdgeIndices.contains(currentIndex);
             Color color = isHi ? Color.web("#ffd166") : edgeColor(e.getType());
             double stroke = isHi ? 3.5 : (e.getType().isRoutable() ? 2.0 : 1.2);
 
@@ -128,8 +181,9 @@ public class GraphCanvas extends Pane {
         // 2. Vértices
         for (Entity entity : graph.hasVertices) {
             String id = String.valueOf(entity.getId());
+            if (!positions.contains(id)) continue;
             Point2D p = positions.get(id);
-            if (p == null) continue;
+            drawOrder.add(id);
 
             boolean isHi = pathVertices.contains(id);
             Shape node = createVertexShape(entity, p, isHi);
@@ -144,9 +198,53 @@ public class GraphCanvas extends Pane {
         }
     }
 
-    /**
-     * Organiza salas no círculo central, robôs em arco superior/esquerdo e artefactos no exterior.
-     */
+    private void ensurePositions(double w, double h) {
+        boolean firstOrResized = lastLayoutW < 0 || lastLayoutH < 0
+                || Math.abs(w - lastLayoutW) > 2 || Math.abs(h - lastLayoutH) > 2;
+
+        if (!firstOrResized) {
+            // Apenas garante posições para vértices novos (ex.: após inserir entidade)
+            double cx = w / 2.0;
+            double cy = h / 2.0;
+            int idx = 0;
+            for (Entity e : graph.hasVertices) {
+                String id = String.valueOf(e.getId());
+                if (!positions.contains(id)) {
+                    double angle = (2 * Math.PI * idx) / Math.max(1, graph.hasVertices.size());
+                    positions.put(id, new Point2D(cx + 120 * Math.cos(angle), cy + 120 * Math.sin(angle)));
+                }
+                idx++;
+            }
+            return;
+        }
+
+        SeparateChainingHashST<String, Point2D> previous = new SeparateChainingHashST<>();
+        for (String key : positions.keys()) {
+            previous.put(key, positions.get(key));
+        }
+
+        computeLayout(w, h);
+
+        if (lastLayoutW > 0 && lastLayoutH > 0) {
+            double sx = w / lastLayoutW;
+            double sy = h / lastLayoutH;
+            for (String key : previous.keys()) {
+                if (positions.contains(key)) {
+                    Point2D oldP = previous.get(key);
+                    positions.put(key, new Point2D(oldP.getX() * sx, oldP.getY() * sy));
+                }
+            }
+        }
+
+        for (String id : savedPositions.keys()) {
+            if (positions.contains(id)) {
+                positions.put(id, savedPositions.get(id));
+            }
+        }
+        lastLayoutW = w;
+        lastLayoutH = h;
+    }
+
     private void computeLayout(double w, double h) {
         List<Entity> rooms = new ArrayList<>();
         List<Entity> robots = new ArrayList<>();
@@ -240,5 +338,69 @@ public class GraphCanvas extends Pane {
             case MAINTENANCE -> Color.web("#118ab2");
             case COMMUNICATION -> Color.web("#4cc9f0");
         };
+    }
+
+    private void initDragHandlers() {
+        setOnMousePressed(e -> {
+            if (graph == null) return;
+            String hit = findVertexAt(e.getX(), e.getY());
+            if (hit != null) {
+                draggingVertex = hit;
+                Point2D pos = positions.get(hit);
+                dragOffsetX = e.getX() - pos.getX();
+                dragOffsetY = e.getY() - pos.getY();
+                setCursor(Cursor.CLOSED_HAND);
+                e.consume();
+            }
+        });
+
+        setOnMouseDragged(e -> {
+            if (draggingVertex == null) return;
+            double minX = NODE_HIT_RADIUS;
+            double maxX = Math.max(minX, getWidth() - NODE_HIT_RADIUS);
+            double minY = NODE_HIT_RADIUS;
+            double maxY = Math.max(minY, getHeight() - NODE_HIT_RADIUS);
+
+            double nx = Math.max(minX, Math.min(maxX, e.getX() - dragOffsetX));
+            double ny = Math.max(minY, Math.min(maxY, e.getY() - dragOffsetY));
+
+            Point2D updated = new Point2D(nx, ny);
+            positions.put(draggingVertex, updated);
+            savedPositions.put(draggingVertex, updated);
+
+            redraw();
+            e.consume();
+        });
+
+        setOnMouseReleased(e -> {
+            draggingVertex = null;
+            setCursor(Cursor.DEFAULT);
+        });
+
+        setOnMouseExited(e -> {
+            if (draggingVertex == null) setCursor(Cursor.DEFAULT);
+        });
+    }
+
+    private String findVertexAt(double x, double y) {
+        for (int i = drawOrder.size() - 1; i >= 0; i--) {
+            String vertexId = drawOrder.get(i);
+            Point2D p = positions.get(vertexId);
+            if (p != null && p.distance(x, y) <= NODE_HIT_RADIUS) {
+                return vertexId;
+            }
+        }
+        for (String vertexId : positions.keys()) {
+            Point2D p = positions.get(vertexId);
+            if (p != null && p.distance(x, y) <= NODE_HIT_RADIUS) {
+                return vertexId;
+            }
+        }
+        return null;
+    }
+    public void removeSavedPosition(String vertexId) {
+        if (vertexId == null) return;
+        if (positions.contains(vertexId)) positions.delete(vertexId);
+        if (savedPositions.contains(vertexId)) savedPositions.delete(vertexId);
     }
 }
