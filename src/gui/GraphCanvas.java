@@ -1,5 +1,5 @@
 package gui;
-//BUG CONHECIDO: n salva a posiçao atual quando muda de modo
+
 import domain.Common.Artifact;
 import domain.Common.Entity;
 import domain.Common.Robot;
@@ -47,6 +47,9 @@ public class GraphCanvas extends Pane {
     private static final double NODE_HIT_RADIUS = 28.0;
     private static final double PARALLEL_OFFSET_STEP = 12.0;
 
+    private final SeparateChainingHashST<String, Point2D> savedMazePositions = new SeparateChainingHashST<>();
+    private final SeparateChainingHashST<String, Point2D> savedCirclePositions = new SeparateChainingHashST<>();
+
     public GraphCanvas() {
         setMinSize(600, 420);
         setStyle("-fx-background-color: #181a20; -fx-border-color: #303440; -fx-border-width: 1;");
@@ -62,8 +65,34 @@ public class GraphCanvas extends Pane {
     }
 
     public void setMazeLayoutMode(boolean enabled) {
+        if (this.mazeLayoutMode == enabled) return;
+
+        // 1. Guarda o que o utilizador arrastou no modo atual
+        SeparateChainingHashST<String, Point2D> currentCache =
+                this.mazeLayoutMode ? savedMazePositions : savedCirclePositions;
+        copyPositions(positions, currentCache);
+
+        // 2. Troca de modo
         this.mazeLayoutMode = enabled;
-        resetLayout();
+
+        // 3. Carrega o cache do novo modo (e espelha em savedPositions para ensurePositions)
+        SeparateChainingHashST<String, Point2D> nextCache =
+                enabled ? savedMazePositions : savedCirclePositions;
+        clearPositions(positions);
+        clearPositions(savedPositions);
+        copyPositions(nextCache, savedPositions);
+        copyPositions(nextCache, positions);
+
+        lastLayoutW = -1;
+        lastLayoutH = -1;
+        redraw();
+    }
+
+    private void copyPositions(SeparateChainingHashST<String, Point2D> src,
+                               SeparateChainingHashST<String, Point2D> dst) {
+        for (String key : src.keys()) {
+            dst.put(key, src.get(key));
+        }
     }
 
     public boolean isMazeLayoutMode() {
@@ -82,6 +111,8 @@ public class GraphCanvas extends Pane {
     public void resetLayout() {
         clearPositions(positions);
         clearPositions(savedPositions);
+        clearPositions(savedMazePositions);
+        clearPositions(savedCirclePositions);
         lastLayoutW = -1;
         lastLayoutH = -1;
         redraw();
@@ -91,6 +122,8 @@ public class GraphCanvas extends Pane {
         if (vertexId == null) return;
         if (positions.contains(vertexId)) positions.delete(vertexId);
         if (savedPositions.contains(vertexId)) savedPositions.delete(vertexId);
+        if (savedMazePositions.contains(vertexId)) savedMazePositions.delete(vertexId);
+        if (savedCirclePositions.contains(vertexId)) savedCirclePositions.delete(vertexId);
     }
 
     private void clearPositions(SeparateChainingHashST<String, Point2D> table) {
@@ -523,6 +556,10 @@ public class GraphCanvas extends Pane {
             Point2D updated = new Point2D(nx, ny);
             positions.put(draggingVertex, updated);
             savedPositions.put(draggingVertex, updated);
+
+            SeparateChainingHashST<String, Point2D> activeCache =
+                    mazeLayoutMode ? savedMazePositions : savedCirclePositions;
+            activeCache.put(draggingVertex, updated);
 
             redraw();
             e.consume();
