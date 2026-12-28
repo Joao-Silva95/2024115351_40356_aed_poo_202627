@@ -15,6 +15,7 @@
 <?import javafx.scene.layout.BorderPane?>
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.VBox?>
+<?import javafx.scene.control.DatePicker?>
 
 <TabPane xmlns="http://javafx.com/javafx/21"
          xmlns:fx="http://javafx.com/fxml/1"
@@ -41,6 +42,26 @@
                         <TextField fx:id="tfMax" promptText="Máx" prefWidth="70"/>
                         <Button text="Filtrar BST" onAction="#onFilterBst"/>
                     </HBox>
+                    <HBox spacing="6">
+                        <ComboBox fx:id="cbAdvancedMode" prefWidth="175"/>
+                        <ComboBox fx:id="cbSubType" prefWidth="150"/>
+                        <TextField fx:id="tfFilterText" promptText="Estado / Zona / Desc." prefWidth="140"/>
+                        <TextField fx:id="tfAdvMin" promptText="Mín (bat/peso/perigo/ts)" prefWidth="120"/>
+                        <TextField fx:id="tfAdvMax" promptText="Máx (bat/peso/perigo/ts)" prefWidth="120"/>
+                    </HBox>
+                    <HBox spacing="6">
+                        <Label text="Data de:"/>
+                        <DatePicker fx:id="dpFromDate" prefWidth="135"/>
+                        <Label text="até:"/>
+                        <DatePicker fx:id="dpToDate" prefWidth="135"/>
+                        <Label text="Perigo mín/máx (art.):"/>
+                        <TextField fx:id="tfArtMinDanger" promptText="Mín" prefWidth="55"/>
+                        <TextField fx:id="tfArtMaxDanger" promptText="Máx" prefWidth="55"/>
+                        <Label text="Ciência mín.:"/>
+                        <TextField fx:id="tfArtMinScience" promptText="Mín" prefWidth="65"/>
+                        <Button text="Pesquisa Combinada (R3)" onAction="#onAdvancedSearch"/>
+                        <Button text="Limpar Filtros" onAction="#onClearAdvancedFilters"/>
+                    </HBox>
                 </VBox>
             </top>
 
@@ -64,7 +85,7 @@
                     <Separator/>
 
                     <Label text="Ações sobre a entidade selecionada:"/>
-                    <Button text="Editar Bateria/Valor/Perigo (+1)" onAction="#onEditSelected" maxWidth="Infinity"/>
+                    <Button text="Editar Bateria/Valor/Perigo" onAction="#onEditSelected" maxWidth="Infinity"/>
                     <Button text="Remover Selecionada (Arquivar)" onAction="#onRemoveSelected" maxWidth="Infinity"/>
                 </VBox>
             </right>
@@ -84,11 +105,25 @@
                     </HBox>
                     <HBox spacing="8">
                         <Button text="Grafo Completo" onAction="#onShowFullGraph"/>
-                        <Button text="Subgrafo Perigoso (&gt;=5)" onAction="#onShowHazardSubgraph"/>
+                        <Button text="Subgrafo Perigoso" onAction="#onShowHazardSubgraph"/>
                         <Button text="Subgrafo Robôs" onAction="#onShowRobotSubgraph"/>
                         <ToggleButton fx:id="tbMazeLayout" text="Modo: Labirinto" onAction="#onToggleMazeLayout"/>
                         <Button text="Repor Layout" onAction="#onResetLayout"/>
                         <Button text="Verificar Conectividade" onAction="#onCheckConnectivity"/>
+                    </HBox>
+                    <HBox spacing="6">
+                        <Label text="De:"/>
+                        <ComboBox fx:id="cbEdgeFrom" prefWidth="85"/>
+                        <Label text="Para:"/>
+                        <ComboBox fx:id="cbEdgeTo" prefWidth="85"/>
+                        <ComboBox fx:id="cbRelationType" prefWidth="145"/>
+                        <TextField fx:id="tfEdgeDist" text="5" prefWidth="55" promptText="Dist"/>
+                        <TextField fx:id="tfEdgeEnergy" text="5" prefWidth="55" promptText="Energ"/>
+                        <TextField fx:id="tfEdgeRad" text="1" prefWidth="55" promptText="Rad"/>
+                        <TextField fx:id="tfEdgeTime" text="2" prefWidth="55" promptText="Tempo"/>
+                        <TextField fx:id="tfEdgeTs" text="1000" prefWidth="70" promptText="TS"/>
+                        <Button text="Adicionar Relação" onAction="#onAddRelation"/>
+                        <Button text="Remover Relação" onAction="#onRemoveRelation"/>
                     </HBox>
                 </VBox>
             </top>
@@ -121,8 +156,16 @@
                         <Button text="Recomendar Rota (R8d)" onAction="#onRecommendRoute"/>
                     </HBox>
                     <HBox spacing="8">
-                        <Button text="Estatísticas 0..5000 (R8e)" onAction="#onStats"/>
-                        <Button text="Robôs em Perigo &gt;=5 (R8f)" onAction="#onHazardRobots"/>
+                        <Label text="De (ms):"/>
+                        <TextField fx:id="tfFromTime" text="0" prefWidth="80"/>
+                        <Label text="Até (ms):"/>
+                        <TextField fx:id="tfToTime" text="5000" prefWidth="80"/>
+                        <Label text="Perigo mín.:"/>
+                        <TextField fx:id="tfHazardThreshold" text="5.0" prefWidth="70"/>
+                    </HBox>
+                    <HBox spacing="8">
+                        <Button text="Estatísticas (R8e)" onAction="#onStats"/>
+                        <Button text="Robôs em Perigo (R8f)" onAction="#onHazardRobots"/>
                         <Button text="Pares no Mesmo Setor (R8g)" onAction="#onSameSectorPairs"/>
                     </HBox>
                 </VBox>

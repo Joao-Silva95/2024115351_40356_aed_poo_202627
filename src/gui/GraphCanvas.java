@@ -36,6 +36,8 @@ public class GraphCanvas extends Pane {
 
     private final SeparateChainingHashST<String, Point2D> positions = new SeparateChainingHashST<>();
     private final SeparateChainingHashST<String, Point2D> savedPositions = new SeparateChainingHashST<>();
+    private final SeparateChainingHashST<String, Point2D> savedMazePositions = new SeparateChainingHashST<>();
+    private final SeparateChainingHashST<String, Point2D> savedCirclePositions = new SeparateChainingHashST<>();
     private final List<String> drawOrder = new ArrayList<>();
 
     private String draggingVertex = null;
@@ -46,9 +48,6 @@ public class GraphCanvas extends Pane {
 
     private static final double NODE_HIT_RADIUS = 28.0;
     private static final double PARALLEL_OFFSET_STEP = 12.0;
-
-    private final SeparateChainingHashST<String, Point2D> savedMazePositions = new SeparateChainingHashST<>();
-    private final SeparateChainingHashST<String, Point2D> savedCirclePositions = new SeparateChainingHashST<>();
 
     public GraphCanvas() {
         setMinSize(600, 420);
@@ -64,24 +63,21 @@ public class GraphCanvas extends Pane {
         return set;
     }
 
+    private SeparateChainingHashST<String, Point2D> activeSavedPositions() {
+        return mazeLayoutMode ? savedMazePositions : savedCirclePositions;
+    }
+
     public void setMazeLayoutMode(boolean enabled) {
         if (this.mazeLayoutMode == enabled) return;
 
-        // 1. Guarda o que o utilizador arrastou no modo atual
-        SeparateChainingHashST<String, Point2D> currentCache =
-                this.mazeLayoutMode ? savedMazePositions : savedCirclePositions;
-        copyPositions(positions, currentCache);
-
-        // 2. Troca de modo
+        copyPositions(positions, activeSavedPositions());
         this.mazeLayoutMode = enabled;
 
-        // 3. Carrega o cache do novo modo (e espelha em savedPositions para ensurePositions)
-        SeparateChainingHashST<String, Point2D> nextCache =
-                enabled ? savedMazePositions : savedCirclePositions;
+        SeparateChainingHashST<String, Point2D> nextCache = activeSavedPositions();
         clearPositions(positions);
         clearPositions(savedPositions);
-        copyPositions(nextCache, savedPositions);
         copyPositions(nextCache, positions);
+        copyPositions(nextCache, savedPositions);
 
         lastLayoutW = -1;
         lastLayoutH = -1;
@@ -100,6 +96,10 @@ public class GraphCanvas extends Pane {
     }
 
     public void setGraph(LabyrinthGraph graph) {
+        if (this.graph != null && !positions.isEmpty()) {
+            copyPositions(positions, activeSavedPositions());
+            copyPositions(positions, savedPositions);
+        }
         this.graph = graph;
         this.highlightedPath = null;
         clearPositions(positions);
@@ -300,54 +300,63 @@ public class GraphCanvas extends Pane {
     }
 
     private void ensurePositions(double w, double h) {
-        boolean firstOrResized = lastLayoutW < 0 || lastLayoutH < 0
+        boolean resized = lastLayoutW < 0 || lastLayoutH < 0
                 || Math.abs(w - lastLayoutW) > 2 || Math.abs(h - lastLayoutH) > 2;
 
-        if (!firstOrResized) {
+        SeparateChainingHashST<String, Point2D> modeCache = activeSavedPositions();
+
+        if (resized) {
+            double sx = (lastLayoutW > 0) ? (w / lastLayoutW) : 1.0;
+            double sy = (lastLayoutH > 0) ? (h / lastLayoutH) : 1.0;
+
+            if (lastLayoutW > 0 && lastLayoutH > 0) {
+                rescaleCache(modeCache, sx, sy);
+                rescaleCache(savedPositions, sx, sy);
+            }
+
+            SeparateChainingHashST<String, Point2D> temp = new SeparateChainingHashST<>();
+            computeLayoutInto(temp, w, h);
+            clearPositions(positions);
             for (Entity e : graph.hasVertices) {
                 String id = String.valueOf(e.getId());
-                if (savedPositions.contains(id)) {
+                if (modeCache.contains(id)) {
+                    positions.put(id, modeCache.get(id));
+                } else if (savedPositions.contains(id)) {
                     positions.put(id, savedPositions.get(id));
+                } else if (temp.contains(id)) {
+                    positions.put(id, temp.get(id));
                 }
             }
-            return;
-        }
-
-        double sx = (lastLayoutW > 0) ? (w / lastLayoutW) : 1.0;
-        double sy = (lastLayoutH > 0) ? (h / lastLayoutH) : 1.0;
-
-        if (mazeLayoutMode) {
-            computeMazeGridLayout(w, h);
+            lastLayoutW = w;
+            lastLayoutH = h;
         } else {
-            computeCircleLayout(w, h);
-        }
-
-        if (lastLayoutW > 0 && lastLayoutH > 0) {
-            List<String> savedKeys = new ArrayList<>();
-            for (String key : savedPositions.keys()) savedKeys.add(key);
-            for (String key : savedKeys) {
-                Point2D scaled = new Point2D(
-                        savedPositions.get(key).getX() * sx,
-                        savedPositions.get(key).getY() * sy
-                );
-                savedPositions.put(key, scaled);
-                if (positions.contains(key)) {
-                    positions.put(key, scaled);
-                }
-            }
-        } else {
-            for (String key : savedPositions.keys()) {
-                if (positions.contains(key)) {
-                    positions.put(key, savedPositions.get(key));
+            for (Entity e : graph.hasVertices) {
+                String id = String.valueOf(e.getId());
+                if (modeCache.contains(id)) {
+                    positions.put(id, modeCache.get(id));
                 }
             }
         }
-
-        lastLayoutW = w;
-        lastLayoutH = h;
     }
 
-    private void computeMazeGridLayout(double w, double h) {
+    private void rescaleCache(SeparateChainingHashST<String, Point2D> cache, double sx, double sy) {
+        List<String> keys = new ArrayList<>();
+        for (String k : cache.keys()) keys.add(k);
+        for (String k : keys) {
+            Point2D p = cache.get(k);
+            cache.put(k, new Point2D(p.getX() * sx, p.getY() * sy));
+        }
+    }
+
+    private void computeLayoutInto(SeparateChainingHashST<String, Point2D> target, double w, double h) {
+        if (mazeLayoutMode) {
+            computeMazeGridLayoutInto(target, w, h);
+        } else {
+            computeCircleLayoutInto(target, w, h);
+        }
+    }
+
+    private void computeMazeGridLayoutInto(SeparateChainingHashST<String, Point2D> target, double w, double h) {
         List<Room> rooms = new ArrayList<>();
         List<Entity> others = new ArrayList<>();
         for (Entity e : graph.hasVertices) {
@@ -367,28 +376,27 @@ public class GraphCanvas extends Pane {
             int c = i % cols;
             double x = marginX + (c + 0.5) * cellW;
             double y = marginY + (r + 0.5) * cellH;
-            positions.put(String.valueOf(rooms.get(i).getId()), new Point2D(x, y));
+            target.put(String.valueOf(rooms.get(i).getId()), new Point2D(x, y));
         }
 
-        // Ancora robos/artefactos perto da sala ligada por LOCATION (se existir)
         int fallbackIdx = 0;
         for (Entity ent : others) {
             String id = String.valueOf(ent.getId());
-            Point2D anchor = findLocationAnchor(ent);
+            Point2D anchor = findLocationAnchorIn(target, ent);
             if (anchor != null) {
                 double dx = (ent instanceof Robot) ? -42 : 42;
                 double dy = 38;
-                positions.put(id, new Point2D(anchor.getX() + dx, anchor.getY() + dy));
+                target.put(id, new Point2D(anchor.getX() + dx, anchor.getY() + dy));
             } else {
                 double x = 70 + (fallbackIdx % 4) * 140;
                 double y = h - 45;
-                positions.put(id, new Point2D(x, y));
+                target.put(id, new Point2D(x, y));
                 fallbackIdx++;
             }
         }
     }
 
-    private Point2D findLocationAnchor(Entity ent) {
+    private Point2D findLocationAnchorIn(SeparateChainingHashST<String, Point2D> target, Entity ent) {
         int targetIdx = -1;
         for (int i = 0; i < graph.hasVertices.size(); i++) {
             if (graph.hasVertices.get(i) == ent) {
@@ -401,13 +409,13 @@ public class GraphCanvas extends Pane {
         for (MultiEdge e : graph.hasEdges) {
             if (e.getType() == RelationType.LOCATION && e.to() == targetIdx && validEdge(e)) {
                 String roomId = String.valueOf(graph.hasVertices.get(e.from()).getId());
-                if (positions.contains(roomId)) return positions.get(roomId);
+                if (target.contains(roomId)) return target.get(roomId);
             }
         }
         return null;
     }
 
-    private void computeCircleLayout(double w, double h) {
+    private void computeCircleLayoutInto(SeparateChainingHashST<String, Point2D> target, double w, double h) {
         List<Entity> rooms = new ArrayList<>();
         List<Entity> robots = new ArrayList<>();
         List<Entity> artifacts = new ArrayList<>();
@@ -422,27 +430,29 @@ public class GraphCanvas extends Pane {
         double roomR = Math.min(w, h) * 0.22;
         double outerR = Math.min(w, h) * 0.40;
 
-        placeOnCircle(rooms, cx, cy, rooms.size() <= 1 ? 0 : roomR, -Math.PI / 2);
-        placeOnArc(robots, cx, cy, outerR, Math.PI * 0.65, Math.PI * 1.35);
-        placeOnArc(artifacts, cx, cy, outerR, -Math.PI * 0.35, Math.PI * 0.35);
+        placeOnCircleInto(target, rooms, cx, cy, rooms.size() <= 1 ? 0 : roomR, -Math.PI / 2);
+        placeOnArcInto(target, robots, cx, cy, outerR, Math.PI * 0.65, Math.PI * 1.35);
+        placeOnArcInto(target, artifacts, cx, cy, outerR, -Math.PI * 0.35, Math.PI * 0.35);
     }
 
-    private void placeOnCircle(List<Entity> list, double cx, double cy, double r, double startAngle) {
+    private void placeOnCircleInto(SeparateChainingHashST<String, Point2D> target, List<Entity> list,
+                                   double cx, double cy, double r, double startAngle) {
         int n = list.size();
         for (int i = 0; i < n; i++) {
             double angle = startAngle + (2 * Math.PI * i) / Math.max(n, 1);
-            positions.put(String.valueOf(list.get(i).getId()),
+            target.put(String.valueOf(list.get(i).getId()),
                     new Point2D(cx + r * Math.cos(angle), cy + r * Math.sin(angle)));
         }
     }
 
-    private void placeOnArc(List<Entity> list, double cx, double cy, double r, double start, double end) {
+    private void placeOnArcInto(SeparateChainingHashST<String, Point2D> target, List<Entity> list,
+                                double cx, double cy, double r, double start, double end) {
         int n = list.size();
         if (n == 0) return;
         for (int i = 0; i < n; i++) {
             double t = (n == 1) ? 0.5 : (double) i / (n - 1);
             double angle = start + t * (end - start);
-            positions.put(String.valueOf(list.get(i).getId()),
+            target.put(String.valueOf(list.get(i).getId()),
                     new Point2D(cx + r * Math.cos(angle), cy + r * Math.sin(angle)));
         }
     }
@@ -556,16 +566,18 @@ public class GraphCanvas extends Pane {
             Point2D updated = new Point2D(nx, ny);
             positions.put(draggingVertex, updated);
             savedPositions.put(draggingVertex, updated);
-
-            SeparateChainingHashST<String, Point2D> activeCache =
-                    mazeLayoutMode ? savedMazePositions : savedCirclePositions;
-            activeCache.put(draggingVertex, updated);
+            activeSavedPositions().put(draggingVertex, updated);
 
             redraw();
             e.consume();
         });
 
         setOnMouseReleased(e -> {
+            if (draggingVertex != null && positions.contains(draggingVertex)) {
+                Point2D finalPos = positions.get(draggingVertex);
+                savedPositions.put(draggingVertex, finalPos);
+                activeSavedPositions().put(draggingVertex, finalPos);
+            }
             draggingVertex = null;
             setCursor(Cursor.DEFAULT);
         });
