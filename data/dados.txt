@@ -1,0 +1,10 @@
+# Salas
+ROOM;1;S01;STORAGE;2;0.1;2026-10-01;true
+ROOM;2;S02;REACTOR;4;0.85;2026-10-02;false
+# Robôs
+CARRIER_ROBOT;100;Cargo-1;95.0;2026-09-15;ACTIVE;50.0;0.0
+EXPLORER_ROBOT;101;Explorer-1;100.0;2026-09-20;ACTIVE;15.5
+# Artefactos
+ENERGY_CRYSTAL;10;Cristal Alfa;2.5;150;1;50.0
+# Arestas (idOrigem;idDestino;tipo;dist;energy;rad;time;timestamp)
+EDGE;1;2;CORRIDOR;10.0;5.0;0.2;12.0;1000

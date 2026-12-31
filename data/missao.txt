@@ -1,0 +1,4 @@
+# MOVE;robotId;origemId;destinoId;timestamp
+MOVE;100;1;2;1010
+# COLLECT;robotId;artifactId;timestamp
+COLLECT;100;10;1020

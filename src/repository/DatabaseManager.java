@@ -32,20 +32,11 @@ public class DatabaseManager implements EntityHashManagement, EntityBSTManagemen
      * Ficheiro de arquivo por defeito.
      */
     public static final String DEFAULT_ARCHIVE_FILE = "archive.txt";
-
     /**
-     * ST dos robôs.
+     * ST dos robots,artifacts,rooms.
      */
     private final SeparateChainingHashST<Integer, Robot> robots = new SeparateChainingHashST<>();
-
-    /**
-     * ST dos artefactos.
-     */
     private final SeparateChainingHashST<Integer, Artifact> artifacts = new SeparateChainingHashST<>();
-
-    /**
-     * ST das salas (inclui as salas de manutenção).
-     */
     private final SeparateChainingHashST<Integer, Room> rooms = new SeparateChainingHashST<>();
 
     /**

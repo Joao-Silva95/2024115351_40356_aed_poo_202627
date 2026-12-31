@@ -1,5 +1,6 @@
 package test;
 
+import test.R10.TestR10;
 import test.R2.DatabaseManagerTest;
 import test.R3.SearchTest;
 import test.R4.ConsistencyTest;
@@ -45,6 +46,7 @@ public class AllTests {
         GraphAlgorithmsTest.runAll();
         LargeScaleGraphTest.runAll();
         summary();
+        TestR10.runAllTests();
 
         file.close();
     }
