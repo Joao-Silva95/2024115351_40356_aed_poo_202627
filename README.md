@@ -17,21 +17,28 @@ O código-fonte está modularizado em pacotes que separam o modelo de domínio, 
 ```text
 src/
 ├── domain/                  # Modelo de Entidades (Fase 1)
-│   ├── Artifacts/           # Artifact, ArtifactType, TechRelic
-│   ├── Common/              # Entity (classe base com ID único)
-│   ├──Environment/          # Room
-│   ├── Resources/           # EnergyCrystal, RadioactiveMaterial
-│   └── Robots/              # CarrierRobot, ExplorerRobot, Robot
+│   ├── Artifacts/           # EnergyCrystal, RadioactiveMaterial, TechRelic
+│   ├── Common/              # Artifact, Entity (classe base com ID único), Robot, Room
+│   └── Robots/              # CarrierRobot, ExplorerRobot
 ├── graph/                   # Grafo Heterogéneo Multi-relacional (R7, R8)
 │   ├── Enums/               # RelationType, WeightType
 │   ├── Interfaces/          # GraphManagement
 │   ├── Model/               # LabyrinthGraph, MultiEdge
 │   └── Results/             # CollectionStats, PathResult, RobotPair (Java Records)
+├── gui/                     # Interface Gráfica JavaFX + FXML (R9)
+│   ├── DemoData.java                   # Dados e cenário de demonstração
+│   ├── GraphCanvas.java                # Desenho do grafo (modo labirinto/círculo, arrastar nós, destaque de rotas)
+│   ├── RoboLabyrinthApp.java           # Ponto de entrada da aplicação
+│   ├── RoboLabyrinthController.java    # Ações da interface: entidades, pesquisas, grafo e simulações
+│   └── RoboLabyrinthView.fxml          # Layout em três separadores
+├── io/                      # Persistência em Ficheiros (R10, R11)                     
+│   ├── BinaryFileManager.java          # Serialização binária do grafo (R11)
+│   └── TextFileManager.java            # Importação, exportação e scripts de missão (R10)
 ├── repository/              # Base de Dados e Gestão de Estruturas (R2, R3, R4)
 │   ├── DatabaseManager.java
 │   ├── EntityBSTManagement.java
 │   ├── EntityConsistencyManagement.java
-│   └──  EntityHashManagement.java
+│   └── EntityHashManagement.java
 └── test/                    # Unidades de Teste (R5)
     ├── Common/              # TestUtil
     ├── R2/                  # DatabaseManagerTest
@@ -39,6 +46,8 @@ src/
     ├── R4/                  # ConsistencyTest
     ├── R7/                  # TestR7
     ├── R8/                  # GraphAlgorithmsTest, LargeScaleGraphTest
+    ├── R10/                 # TestR10
+    ├── R11/                 # TestR11
     └── AllTests.java        # Runner global com exportação de relatório
 ```
 ---
@@ -50,36 +59,40 @@ src/
 * **Consistência e Arquivo (`R4` - `EntityConsistencyManagement`):** Sincronização automática entre as STs e as BSTs durante edições (`editEntity`) e remoções (`removeEntity`). As entidades removidas são transferidas para uma ST auxiliar de arquivo e persistidas em ficheiro de texto (`ARCHIVED;...`), impedindo a reutilização do seu ID. Inclui ainda validação de integridade (`validateConsistency`) e reconstrução de índices (`rebuildIndexes`).
 
 ### Fase 2: Grafo Direcionado Ponderado (`graph`)
-* **Representação em Grafo (`R7` - `LabyrinthGraph` & `MultiEdge`):** Extensão/composição sobre estruturas da biblioteca `algs4` (`EdgeWeightedDigraph` / `DirectedEdge`) para suportar vértices heterogéneos (Salas, Robôs e Artefactos) e arestas multi-relacionais. Distingue corredores navegáveis (pesos de distância, energia, radiação e tempo de trânsito) de arestas de eventos (`LOCATION`, `TRAVERSAL`, `COLLECTS`, `COMMUNICATION`) com *timestamps* associados.
-* **Caminhos Mais Curtos (`R8a`):** Implementação baseada no algoritmo de **Dijkstra** (`DijkstraSP` da `algs4`) parametrizado por `WeightType` (`DISTANCE`, `ENERGY`, `TIME`, `RADIATION`), ignorando arestas de eventos históricos para garantir que apenas rotas físicas válidas são consideradas.
-* **Extração de Subgrafos (`R8b`):** Filtragem funcional de vértices e arestas (`extractSubgraph`, `extractHighHazardSubgraph`, `extractRobotSubgraph`) preservando as referências originais das entidades na `DatabaseManager`.
-* **Análise de Conectividade (`R8c`):** Verificação de conectividade fraca (`isConnected`, via travessia BFS/DFS não direcionada), deteção de vértices isolados (`findIsolatedVertices`) e conectividade forte (`isStronglyConnected`, via componentes fortemente conexas `KosarajuSharirSCC` / `TarjanSCC`).
+* **Representação em Grafo (`R7` - `LabyrinthGraph` & `MultiEdge`):** grafo próprio que guarda os vértices heterogéneos (Salas, Robôs e Artefactos) numa lista, o mapeamento ID → índice numa `SeparateChainingHashST` e as arestas `MultiEdge` numa `Queue`. Cada aresta tem tipo (`CORRIDOR`, `LOCATION`, `TRAVERSAL`, `COLLECTS`, `MAINTENANCE`, `COMMUNICATION`), quatro pesos e *timestamp*. Os grafos da `algs4` são construídos a partir destas arestas em cada consulta, usando apenas as navegáveis (`isRoutable()`).
+* **Caminhos Mais Curtos (`R8a`):** **Dijkstra** (`DijkstraSP`) sobre um `EdgeWeightedDigraph` pesado segundo o `WeightType` pedido. A classe interna `EdgeRef` estende `DirectedEdge` para guardar a `MultiEdge` original.
+* **Análise de Conectividade (`R8c`):** conectividade fraca com `CC` sobre um `Graph`, conectividade forte com `KosarajuSharirSCC` sobre um `Digraph` e deteção de vértices sem arestas navegáveis (`findIsolatedVertices`).
 * **Recomendação de Rotas Ótimas (`R8d`):** Avaliação dos artefactos ainda não recolhidos que cumprem o valor científico mínimo, selecionando o caminho de menor custo energético que respeita a bateria atual do robô e o limite máximo de radiação permitido (`recommendOptimalRoute`).
 * **Análise Temporal e Estatísticas (`R8e`, `R8f`, `R8g`):** Filtragem de arestas relacionais por janelas temporais (`[t_inicio, t_fim]`) para calcular estatísticas de recolha (`CollectionStats`), identificar robôs em setores perigosos e detetar pares de robôs que operaram no mesmo setor (`RobotPair`).
 
+### Interface Gráfica (`gui`)
+* **GUI JavaFX + FXML (`R9`):** três separadores para (a) inserir, editar, remover e pesquisar entidades, (b) visualizar o grafo e o layout do labirinto, com subgrafos e verificação de conectividade, e (c) simular caminhos mais curtos, recomendações de rota e consultas temporais.
+
+### Persistência (`io`)
+* **Ficheiros de texto (`R10` - `TextFileManager`):** exportação de relatórios, carregamento de entidades e arestas para o grafo e execução em batch de scripts de missão (`MOVE`, `COLLECT`).
+* **Serialização binária (`R11` - `BinaryFileManager`):** gravação e leitura do grafo, com as suas entidades e arestas, em ficheiro binário.
 ---
 
 ## 3. Análise de Desempenho (Complexidade)
 
 Considerando $N$ o número de entidades na base de dados, $V$ o número de vértices no grafo e $E$ o número de arestas/relações:
 
-| Operação / Requisito | Estrutura / Algoritmo | Complexidade Temporal                 | Complexidade Espacial |
-| :--- | :--- |:--------------------------------------| :--- |
-| Inserção / Pesquisa por ID (`R2`) | Hash Table (`SeparateChainingHashST` / `HashMap`) | $O(1)$ médio                          | $O(N)$ |
-| Pesquisa por intervalos (`R3`) | `RedBlackBST` (`algs4`) | $O(\log N + K)$ *(K = resultados)*    | $O(N)$ |
-| Pesquisa por substring (`R3`) | Iteração linear sobre ST | $O(N \cdot L)$ *(L = tamanho string)* | $O(K)$ |
-| Validação de consistência (`R4`) | Cruzamento ST $\leftrightarrow$ BST | $O(N \log N)$                         | $O(N)$ |
-| Caminho mais curto (`R8a`) | Dijkstra (`DijkstraSP` - `algs4`) | $O(E \log V)$                         | $O(V)$ |
-| Extração de subgrafos (`R8b`) | Filtragem de vértices e arestas | $O(V + E)$                            | $O(V' + E')$ |
-| Conectividade fraca e forte (`R8c`) | BFS/DFS e Kosaraju-Sharir / Tarjan SCC | $O(V + E)$                            | $O(V)$ |
-| Recomendação de rota (`R8d`) | Dijkstra + filtragem de artefactos | $O(E \log V + A)$ *(A = artefactos)* | $O(V)$ |
-| Consultas temporais (`R8e-g`) | Filtragem sobre lista/saco de arestas | $O(E)$                                | $O(K)$ |
+| Operação / Requisito | Estrutura / Algoritmo                  | Complexidade Temporal                 | Complexidade Espacial |
+| :--- |:---------------------------------------|:--------------------------------------| :--- |
+| Inserção / Pesquisa por ID (`R2`) | Hash Table (`SeparateChainingHashST`)  | $O(1)$ médio                          | $O(N)$ |
+| Pesquisa por intervalos (`R3`) | `RedBlackBST` (`algs4`)                | $O(\log N + K)$ *(K = resultados)*    | $O(N)$ |
+| Pesquisa por substring (`R3`) | Iteração linear sobre ST               | $O(N \cdot L)$ *(L = tamanho string)* | $O(K)$ |
+| Validação de consistência (`R4`) | Cruzamento ST $\leftrightarrow$ BST    | $O(N \log N)$                         | $O(N)$ |
+| Caminho mais curto (`R8a`) | Construção do digrafo + `DijkstraSP` | $O(V + E \log V)$ | $O(V + E)$ |
+| Conectividade fraca e forte (`R8c`) | `CC` e `KosarajuSharirSCC` | $O(V + E)$ | $O(V + E)$ |
+| Recomendação de rota (`R8d`) | Um Dijkstra + reconstrução dos caminhos | $O(V + E \log V + A \cdot V)$ *(A = artefactos)* | $O(V + E)$ |
+| Consultas temporais (`R8e-g`) | Percurso das arestas com `SET` / `RedBlackBST` | $O(E \log V + P)$ *(P = pares em R8g)* | $O(V + P)$ |
 
 ---
 
 ## 4. Testes Efetuados (`R5`)
 
-Todos os requisitos funcionais dispõem de unidades de teste estáticas e isoladas no pacote `test`:
+Os requisitos R2, R3, R4, R7, R8, R10 e R11 dispõem de unidades de teste estáticas e isoladas no pacote `test`:
 
 * **`test.R2.DatabaseManagerTest`:** Valida inserção (ID manual e automático), rejeição de duplicados/valores inválidos, pesquisas por ID, edições polimórficas e remoção.
 * **`test.R3.SearchTest`:** Testa pesquisas por intervalos inclusivos (incluindo chaves repetidas na BST) e pesquisas *case-insensitive* por substring antes e após alterações na BD.
@@ -87,18 +100,21 @@ Todos os requisitos funcionais dispõem de unidades de teste estáticas e isolad
 * **`test.R7.TestR7`:** Valida a construção do `LabyrinthGraph` com vértices heterogéneos, arestas multi-ponderadas (`MultiEdge`) e rejeição de ligações a nós inexistentes.
 * **`test.R8.GraphAlgorithmsTest`:** Testa exaustivamente todas as alíneas (`R8a` a `R8g`) e casos limite (*edge cases* como pesos negativos, grafos desconexos, robôs sem bateria e janelas temporais vazias).
 * **`test.R8.LargeScaleGraphTest`:** Teste de volume/escalabilidade parametrizável (testado até **600 vértices**: 500 salas em anel com atalhos, 50 robôs e 50 artefactos), validando desempenho, caminhos ótimos em lote e provas positivas/negativas de conectividade forte.
-
+* **`test.R10.TestR10`:** valida a importação de dados, a execução de um script de missão e a exportação de um relatório.
+* **`test.R11.TestR11`:** grava o grafo em binário, volta a lê-lo e compara vértices, arestas e a bateria de um robô.
 ### Execução Global e Relatórios
-A classe `test.AllTests` executa sequencialmente todas as suites (`R2`, `R3`, `R4`, `R7`, `R8`), escrevendo os ficheiros auxiliares em `test_output/` e exportando o relatório completo da consola para `test_results/AllTests_output.txt`.
+A classe `test.AllTests` executa sequencialmente todas as suites (`R2`, `R3`, `R4`, `R7`, `R8`,`R10`,`R11`), escrevendo os ficheiros auxiliares em `test_output/` e exportando o relatório completo da consola para `test_results/AllTests_output.txt`.
 
 ---
 
 ## 5. Como Compilar e Executar
 
 1. **Pré-requisitos:**
-   * Java JDK `[ex: 17 ou 21]`
+   * Java JDK 21
+   * JavaFX SDK 21
    * Biblioteca `algs4.jar` (Princeton University) incluída no *classpath*.
 2. **Executar a Suite Completa de Testes:**
    * Correr o método `main` da classe `test.AllTests`.
-3. **Executar a Aplicação Principal / GUI (`R9`):**
-   * *[Indicar aqui a classe principal da GUI ou menu consola quando estiver concluída]*
+3. **Executar a Interface Gráfica (`R9`):**
+   * Correr a classe `gui.RoboLabyrinthApp` com as VM options:
+     `--module-path "<caminho-do-javafx>/lib" --add-modules javafx.controls,javafx.fxml`
