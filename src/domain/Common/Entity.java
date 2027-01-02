@@ -1,10 +1,12 @@
 package domain.Common;
+import java.io.Serializable;
 
 /**
  * Entidade base do sistema, identificada por um ID inteiro único
  */
-public abstract class Entity {
+public abstract class Entity implements Serializable {
 
+    private static final long serialVersionUID = 1L;
     /**
      * Valor que indica que o ID ainda não foi atribuído (será gerado pelo sistema).
      */

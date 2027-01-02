@@ -22,6 +22,10 @@ import graph.Results.CollectionStats;
 import graph.Results.PathResult;
 import graph.Results.RobotPair;
 
+import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
+import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -36,21 +40,32 @@ import java.util.function.Predicate;
  * A única estrutura do java.util mantida é a lista de vértices, porque a algs4 não tem
  * uma lista dinâmica com acesso por índice.
  */
-public class LabyrinthGraph implements GraphManagement {
+public class LabyrinthGraph implements GraphManagement, Serializable {
+    private static final long serialVersionUID = 1L;
 
-    /** Todas as arestas do grafo, pela ordem de inserção. */
-    public Queue<MultiEdge> hasEdges = new Queue<>();
+    /**
+     * Todas as arestas do grafo, pela ordem de inserção.
+     */
+    public transient Queue<MultiEdge> hasEdges = new Queue<>();
 
-    /** Todas as entidades-vértice; a posição é o índice do vértice. */
+    /**
+     * Todas as entidades-vértice; a posição é o índice do vértice.
+     */
     public List<Entity> hasVertices = new ArrayList<>();
 
-    /** ID textual de cada vértice, pela mesma ordem de {@link #hasVertices}. */
+    /**
+     * ID textual de cada vértice, pela mesma ordem de {@link #hasVertices}.
+     */
     private final List<String> vertexIds = new ArrayList<>();
 
-    /** ID textual -> índice do vértice. */
-    private final SeparateChainingHashST<String, Integer> entityIdToIndex = new SeparateChainingHashST<>();
+    /**
+     * ID textual -> índice do vértice.
+     */
+    private transient SeparateChainingHashST<String, Integer> entityIdToIndex = new SeparateChainingHashST<>();
 
-    /** Cria um grafo vazio. */
+    /**
+     * Cria um grafo vazio.
+     */
     public LabyrinthGraph() {
     }
 
@@ -79,7 +94,9 @@ public class LabyrinthGraph implements GraphManagement {
         }
     }
 
-    /** Acrescenta uma aresta do tipo {@link RelationType#CORRIDOR}. */
+    /**
+     * Acrescenta uma aresta do tipo {@link RelationType#CORRIDOR}.
+     */
     public void adicionarAresta(String idOrigem, String idDestino, double dist, double energy, double rad, double time, long timestamp) {
         adicionarAresta(idOrigem, idDestino, RelationType.CORRIDOR, dist, energy, rad, time, timestamp);
     }
@@ -99,21 +116,37 @@ public class LabyrinthGraph implements GraphManagement {
         hasEdges.enqueue(new MultiEdge(u, v, type, dist, energy, rad, time, timestamp));
     }
 
-    /** Acrescenta uma relação sem pesos (evento ou localização). */
+    /**
+     * Acrescenta uma relação sem pesos (evento ou localização).
+     */
     public void adicionarRelacao(String idOrigem, String idDestino, RelationType type, long timestamp) {
         adicionarAresta(idOrigem, idDestino, type, 0, 0, 0, 0, timestamp);
     }
 
-    /** @return número de vértices */
-    public int getVertexCount() { return hasVertices.size(); }
+    /**
+     * @return número de vértices
+     */
+    public int getVertexCount() {
+        return hasVertices.size();
+    }
 
-    /** @return número de arestas */
-    public int getEdgeCount() { return hasEdges.size(); }
+    /**
+     * @return número de arestas
+     */
+    public int getEdgeCount() {
+        return hasEdges.size();
+    }
 
-    /** @return true se o vértice existe */
-    public boolean contains(String id) { return id != null && entityIdToIndex.contains(id); }
+    /**
+     * @return true se o vértice existe
+     */
+    public boolean contains(String id) {
+        return id != null && entityIdToIndex.contains(id);
+    }
 
-    /** @return a entidade do vértice, ou null se não existir */
+    /**
+     * @return a entidade do vértice, ou null se não existir
+     */
     public Entity getEntity(String id) {
         if (!contains(id)) return null;
         return hasVertices.get(entityIdToIndex.get(id));
@@ -121,7 +154,9 @@ public class LabyrinthGraph implements GraphManagement {
 
     // ---------------------------------------------------------------- R8a: caminhos
 
-    /** Aresta do algs4 que guarda a MultiEdge original. */
+    /**
+     * Aresta do algs4 que guarda a MultiEdge original.
+     */
     private static final class EdgeRef extends DirectedEdge {
         final MultiEdge edge;
 
@@ -131,7 +166,9 @@ public class LabyrinthGraph implements GraphManagement {
         }
     }
 
-    /** Constrói o digrafo do algs4 só com as rotas, pesado pelo critério pedido. */
+    /**
+     * Constrói o digrafo do algs4 só com as rotas, pesado pelo critério pedido.
+     */
     private EdgeWeightedDigraph buildDigraph(WeightType type) {
         EdgeWeightedDigraph g = new EdgeWeightedDigraph(hasVertices.size());
         for (MultiEdge e : hasEdges)
@@ -139,7 +176,9 @@ public class LabyrinthGraph implements GraphManagement {
         return g;
     }
 
-    /** Converte um caminho do Dijkstra num PathResult. */
+    /**
+     * Converte um caminho do Dijkstra num PathResult.
+     */
     private Optional<PathResult> toResult(DijkstraSP sp, int s, int t) {
         if (!sp.hasPathTo(t)) return Optional.empty();
         List<String> vs = new ArrayList<>();
@@ -330,5 +369,34 @@ public class LabyrinthGraph implements GraphManagement {
                     pairs.add(new RobotPair(robots.get(i), robots.get(j), vertexIds.get(sector)));
         }
         return pairs;
+    }
+
+    // ---------------------------------------------------------------- R11: serialização binária
+
+    private void writeObject(ObjectOutputStream out) throws IOException {
+        out.defaultWriteObject(); // grava hasVertices e vertexIds
+        List<MultiEdge> edgesList = new ArrayList<>();
+        for (MultiEdge e : hasEdges) {
+            edgesList.add(e);
+        }
+        out.writeObject(edgesList); // grava as arestas como ArrayList (serializável)
+    }
+
+    @SuppressWarnings("unchecked")
+    private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException {
+        in.defaultReadObject(); // lê hasVertices e vertexIds
+
+        // Reconstrói o mapa ID -> índice da algs4
+        entityIdToIndex = new SeparateChainingHashST<>();
+        for (int i = 0; i < vertexIds.size(); i++) {
+            entityIdToIndex.put(vertexIds.get(i), i);
+        }
+
+        // Reconstrói a Queue de arestas da algs4
+        hasEdges = new Queue<>();
+        List<MultiEdge> edgesList = (List<MultiEdge>) in.readObject();
+        for (MultiEdge e : edgesList) {
+            hasEdges.enqueue(e);
+        }
     }
 }

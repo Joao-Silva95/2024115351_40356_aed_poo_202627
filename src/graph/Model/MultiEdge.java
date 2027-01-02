@@ -1,12 +1,14 @@
 package graph.Model;
 
+import java.io.Serializable;
 import graph.Enums.RelationType;
 
 /**
  * Aresta do grafo com vários pesos (distância, energia, radiação, tempo), tipo de relação e timestamp.
  */
 
-public class MultiEdge {
+public class MultiEdge implements Serializable {
+    private static final long serialVersionUID = 1L;
 
     /** Índice do vértice de origem. */
     private final int origem;
