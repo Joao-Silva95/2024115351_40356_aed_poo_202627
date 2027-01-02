@@ -1,51 +1,48 @@
 package test.R11;
 
-
 import domain.Common.Robot;
 import graph.Model.LabyrinthGraph;
 import io.BinaryFileManager;
-import io.TextFileManager;
+import test.R10.TestR10;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import static test.Common.TestUtil.*;
+
 /**
- * Testes unitários para o requisito R11 (Serialização binária).
+ * Testes do R11: serialização binária do grafo.
  */
 public class TestR11 {
 
-    public static void main(String[] args) {
-        runAllTests();
+    /** Gravar e voltar a ler o grafo preserva o seu conteúdo. */
+    public static void testSaveAndLoad() throws Exception {
+        section("R11 - Gravar e ler em binário");
+        LabyrinthGraph original = TestR10.loadSample("r11_dados.txt");
+        String binPath = Path.of(DIR, "r11_labyrinth.bin").toString();
+
+        BinaryFileManager.saveGraph(binPath, original);
+        check("Ficheiro binário foi criado", Files.exists(Path.of(binPath)));
+
+        LabyrinthGraph loaded = BinaryFileManager.loadGraph(binPath);
+        check("Mesmo número de vértices", loaded.getVertexCount() == original.getVertexCount());
+        check("Mesmo número de arestas", loaded.getEdgeCount() == original.getEdgeCount());
+
+        Robot before = (Robot) original.getEntity("100");
+        Robot after = (Robot) loaded.getEntity("100");
+        check("Robô 100 existe no grafo lido", after != null);
+        check("Robô 100 mantém a bateria",
+                after != null && after.getBatteryLevel() == before.getBatteryLevel());
     }
 
-    /**
-     * Testa a gravação e leitura binária de um LabyrinthGraph.
-     */
-    public static void runAllTests() {
-        System.out.println("=== TESTE R11: Serialização Binária ===");
-        try {
-            Files.createDirectories(Path.of("data"));
-            String binPath = "data/labyrinth.bin";
+    /** Executa os testes do R11. */
+    public static void runAll() throws Exception {
+        testSaveAndLoad();
+    }
 
-            // 1. Criar e popular um grafo a partir do ficheiro de dados já criado no R10
-            LabyrinthGraph original = new LabyrinthGraph();
-            TextFileManager.loadDataFromFile("data/dados.txt", original);
-
-            // 2. Gravar em ficheiro binário
-            BinaryFileManager.saveGraph(binPath, original);
-            System.out.println("R11 Export OK -> Grafo guardado em " + binPath);
-
-            // 3. Ler do ficheiro binário para um novo objeto
-            LabyrinthGraph loaded = BinaryFileManager.loadGraph(binPath);
-            Robot r100 = (Robot) loaded.getEntity("100");
-
-            System.out.println("R11 Import OK -> Vértices: " + loaded.getVertexCount()
-                    + " | Arestas: " + loaded.getEdgeCount()
-                    + " | Robô 100: " + r100);
-
-        } catch (Exception e) {
-            System.out.println("Erro no teste R11: " + e.getMessage());
-            e.printStackTrace();
-        }
+    /** @param args não utilizado */
+    public static void main(String[] args) throws Exception {
+        runAll();
+        summary();
     }
 }
