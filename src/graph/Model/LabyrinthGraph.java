@@ -95,8 +95,52 @@ public class LabyrinthGraph implements GraphManagement, Serializable {
     }
 
     /**
-     * Acrescenta uma aresta do tipo {@link RelationType#CORRIDOR}.
+     * Remove um vértice e todas as arestas incidentes, reindexando o grafo.
+     *
+     * @param id ID textual do vértice a remover
+     * @return true se o vértice existia e foi removido
      */
+    public boolean removerVertice(String id) {
+        if (!contains(id)) return false;
+        int removedIdx = entityIdToIndex.get(id);
+
+        hasVertices.remove(removedIdx);
+        vertexIds.remove(removedIdx);
+
+        // Reconstrói o mapa ID -> índice
+        List<String> keys = new ArrayList<>();
+        for (String k : entityIdToIndex.keys()) keys.add(k);
+        for (String k : keys) entityIdToIndex.delete(k);
+        for (int i = 0; i < vertexIds.size(); i++) {
+            entityIdToIndex.put(vertexIds.get(i), i);
+        }
+
+        // Filtra e remapeia arestas
+        Queue<MultiEdge> newEdges = new Queue<>();
+        for (MultiEdge e : hasEdges) {
+            int oldFrom = e.from();
+            int oldTo = e.to();
+            if (oldFrom == removedIdx || oldTo == removedIdx) continue;
+
+            int newFrom = oldFrom > removedIdx ? oldFrom - 1 : oldFrom;
+            int newTo = oldTo > removedIdx ? oldTo - 1 : oldTo;
+
+            newEdges.enqueue(new MultiEdge(
+                    newFrom,
+                    newTo,
+                    e.getType(),
+                    e.getDistance(),
+                    e.getEnergyCost(),
+                    e.getRadiationDangerLevel(),
+                    e.getTransitTime(),
+                    e.getEdgeTimestamp()
+            ));
+        }
+        hasEdges = newEdges;
+        return true;
+    }
+
+    /** Acrescenta uma aresta do tipo {@link RelationType#CORRIDOR}. */
     public void adicionarAresta(String idOrigem, String idDestino, double dist, double energy, double rad, double time, long timestamp) {
         adicionarAresta(idOrigem, idDestino, RelationType.CORRIDOR, dist, energy, rad, time, timestamp);
     }
@@ -329,7 +373,7 @@ public class LabyrinthGraph implements GraphManagement, Serializable {
 
     @Override
     public List<Robot> findRobotsThroughHazardousSectors(double minHazard, long from, long to) {
-        SET<Integer> seen = new SET<>();      // índices dos robôs já encontrados (sem repetições)
+        SET<Integer> seen = new SET<>();
         List<Robot> result = new ArrayList<>();
         for (MultiEdge e : hasEdges) {
             if (e.getType() != RelationType.TRAVERSAL) continue;
@@ -348,7 +392,6 @@ public class LabyrinthGraph implements GraphManagement, Serializable {
 
     @Override
     public List<RobotPair> findRobotsInSameSector(long from, long to) {
-        // setor (índice do vértice) -> robôs que o atravessaram (ID do robô -> robô); ambos ordenados
         RedBlackBST<Integer, RedBlackBST<Integer, Robot>> bySector = new RedBlackBST<>();
         for (MultiEdge e : hasEdges) {
             if (e.getType() != RelationType.TRAVERSAL) continue;

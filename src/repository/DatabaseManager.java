@@ -86,6 +86,8 @@ public class DatabaseManager implements EntityHashManagement, EntityBSTManagemen
         this.archiveFile = Paths.get(archivePath);
     }
 
+    private final List<Consumer<Integer>> removalListeners = new ArrayList<>();
+
     //========================================R2: GESTÃO NAS TABELAS DE SÍMBOLOS========================================
     @Override
     public int insertEntity(Entity e) {
@@ -121,6 +123,10 @@ public class DatabaseManager implements EntityHashManagement, EntityBSTManagemen
         if (e instanceof Robot) robots.delete(id);
         else if (e instanceof Artifact) artifacts.delete(id);
         else rooms.delete(id);
+        // 3.º: notifica o grafo e outros observadores (R4)
+        for (Consumer<Integer> listener : new ArrayList<>(removalListeners)) {
+            listener.accept(id);
+        }
         return e;
     }
 
@@ -390,6 +396,19 @@ public class DatabaseManager implements EntityHashManagement, EntityBSTManagemen
             problems.add(label + ": esperadas " + expected + " entidades na BST e encontradas " + inBst);
     }
 
+    /**
+     * Regista um listener chamado automaticamente sempre que uma entidade é removida (R4).
+     * Exemplo: db.addRemovalListener(id -> graph.removerVertice(String.valueOf(id)));
+     */
+    public void addRemovalListener(Consumer<Integer> listener) {
+        if (listener != null && !removalListeners.contains(listener)) {
+            removalListeners.add(listener);
+        }
+    }
+
+    public void removeRemovalListener(Consumer<Integer> listener) {
+        removalListeners.remove(listener);
+    }
     @Override
     public void rebuildIndexes() {
         robotBatteryIndex = new RedBlackBST<>();
